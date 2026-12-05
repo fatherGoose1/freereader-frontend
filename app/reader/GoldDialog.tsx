@@ -129,12 +129,6 @@ export default function GoldDialog({ session, onClose, initialInterval = "yearly
         {error && <p className={styles.goldError} role="alert">{error}</p>}
         {priceErrors[interval] && <p className={styles.goldError} role="alert">Pricing is unavailable. Please try again later.</p>}
 
-        {price && <small className={styles.goldNote}>
-          {trial
-            ? `${ENHANCED_TRIAL_DAYS} days free for eligible new subscribers, then ${enhancedTotalLabel(price.amount_cents)}/year (${enhancedPerMonthLabel(price.amount_cents, interval)}/month equivalent). Renews automatically.`
-            : `${enhancedTotalLabel(price.amount_cents)}/month, billed monthly. Renews automatically.`}
-        </small>}
-
         <button className={`${styles.primaryAction} ${styles.goldCta}`} type="button" disabled={busy || !price} onClick={() => void subscribe()}>
           {busy ? "Opening checkout…" : trial ? `Start ${ENHANCED_TRIAL_DAYS}-day free trial` : `Get ${ENHANCED_TIER_NAME}`}
         </button>

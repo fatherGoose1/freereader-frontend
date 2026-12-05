@@ -298,12 +298,14 @@ test("Gold plans show the configured Stripe amounts before checkout", async ({ p
   const dialog = page.getByRole("dialog", { name: "Upgrade to FreeReader Gold" });
   await expect(dialog).toContainText("$3.25");
   await expect(dialog).toContainText("billed $39 yearly");
-  await expect(dialog).toContainText("3 days free");
+  await expect(dialog).not.toContainText("Renews automatically.");
   await expect(dialog.locator("li").first()).toHaveText("Unlimited listening");
   await expect(dialog.locator("li small")).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Start 3-day free trial" })).toBeEnabled();
   await dialog.getByRole("button", { name: "Monthly" }).click();
-  await expect(dialog).toContainText("$5/month, billed monthly");
+  await expect(dialog).toContainText("$5");
+  await expect(dialog).toContainText("per month, billed monthly");
+  await expect(dialog).not.toContainText("Renews automatically.");
   await expect(dialog).not.toContainText("3 days free");
   await expect(dialog).toContainText("Custom voices");
   await dialog.getByRole("button", { name: "Close" }).click();
@@ -534,7 +536,7 @@ test("signed-in free accounts without the opt-in see Gold upgrade prompts", asyn
   const dialog = page.getByRole("dialog", { name: "Upgrade to FreeReader Gold" });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("$3.25");
-  await expect(dialog).toContainText("3 days free");
+  await expect(dialog.getByRole("button", { name: "Start 3-day free trial" })).toBeVisible();
   await expect(dialog).toContainText("billed $39 yearly");
   await dialog.getByRole("button", { name: "Monthly" }).click();
   await expect(dialog).toContainText("$5");
