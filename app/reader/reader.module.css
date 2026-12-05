@@ -321,6 +321,8 @@
 .modal .folderDeleteError { color: #b3261e; }
 .modalPrivacy { margin-top: 22px; padding-top: 16px; color: #7f8c9e; border-top: 1px solid #edf0f5; font-size: 11px; text-align: center; }
 .goldModal { position: relative; width: min(440px, 100%); border-color: #d9b76b; box-shadow: 0 0 0 2px #d7a93f50, 0 24px 80px #674d1b40; }
+.modal .goldSignupBadge { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; margin: 12px 0 0; padding: 7px 10px; color: #246b3c; background: #edf7ef; border: 1px solid #cce5d2; border-radius: 999px; font-size: 10px; font-weight: 700; line-height: 1.4; letter-spacing: .06em; }
+.goldSignupBadge > span { flex: 0 0 6px; width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
 .goldOfferDismiss { display: block; margin: 12px auto 0; padding: 8px 12px; color: #536584; background: transparent; border: 0; text-decoration: underline; }
 .goldClose { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; color: #76603a; background: transparent; border: 0; border-radius: 8px; }
 .goldClose:hover { background: #fff4d8; }

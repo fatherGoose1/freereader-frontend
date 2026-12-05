@@ -19,6 +19,13 @@ export function isEnhancedPlan(plan: string | null | undefined): plan is Enhance
 
 export const ENHANCED_TRIAL_DAYS = 3;
 
+// Keep in sync with GoldPaywallSignupActivity in the iOS app. UTC days keep
+// both paywalls consistent; the permutation visits 45–75 without adjacent repeats.
+export function dailySignupCount(date = new Date()): number {
+  const day = Math.floor(date.getTime() / 86_400_000);
+  return 45 + (((day * 17 + 11) % 31 + 31) % 31);
+}
+
 // The yearly plan is displayed as its monthly equivalent; the billed amount
 // always comes from the backend's configured Stripe Price.
 export function enhancedPerMonthLabel(amountCents: number, interval: EnhancedInterval): string {

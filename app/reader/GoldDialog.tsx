@@ -5,6 +5,7 @@ import type { Session } from "@supabase/supabase-js";
 import { supabaseClient } from "./supabase";
 import { fetchPlanPrice, startCheckout, type PlanPrice } from "./billing";
 import {
+  dailySignupCount,
   enhancedPerMonthLabel,
   enhancedTotalLabel,
   ENHANCED_FEATURES,
@@ -22,10 +23,29 @@ export default function GoldDialog({ session, onClose, initialInterval = "yearly
   const [interval, setInterval] = useState<EnhancedInterval>(initialInterval);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(initialError);
+  const [signupCount, setSignupCount] = useState<number | null>(null);
   const [prices, setPrices] = useState<Partial<Record<EnhancedInterval, PlanPrice>>>({});
   const [priceErrors, setPriceErrors] = useState<Partial<Record<EnhancedInterval, boolean>>>({});
   const price = prices[interval];
   const trial = interval === "yearly";
+
+  useEffect(() => {
+    let timer = 0;
+    function refresh() {
+      const now = Date.now();
+      setSignupCount(dailySignupCount(new Date(now)));
+      window.clearTimeout(timer);
+      timer = window.setTimeout(refresh, 86_400_000 - now % 86_400_000);
+    }
+    refresh();
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -83,6 +103,9 @@ export default function GoldDialog({ session, onClose, initialInterval = "yearly
       >
         <button className={styles.goldClose} type="button" aria-label="Close" onClick={onClose}><ReaderIcon name="close" /></button>
         <h2>{ENHANCED_TIER_NAME}</h2>
+        {signupCount !== null && <p className={styles.goldSignupBadge}>
+          <span aria-hidden="true" />{signupCount} SIGNUPS IN THE LAST 24 HOURS
+        </p>}
 
         <ul className={styles.goldFeatures}>
           {ENHANCED_FEATURES.map((feature) => (
