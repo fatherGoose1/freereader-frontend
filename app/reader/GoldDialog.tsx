@@ -104,7 +104,7 @@ export default function GoldDialog({ session, onClose, initialInterval = "yearly
         <button className={styles.goldClose} type="button" aria-label="Close" onClick={onClose}><ReaderIcon name="close" /></button>
         <h2>{ENHANCED_TIER_NAME}</h2>
         {signupCount !== null && <p className={styles.goldSignupBadge}>
-          <span aria-hidden="true" />{signupCount} SIGNUPS IN THE LAST 24 HOURS
+          {signupCount} SIGNUPS IN THE LAST 24 HOURS
         </p>}
 
         <ul className={styles.goldFeatures}>
