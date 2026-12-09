@@ -18,7 +18,7 @@ export default function ReaderAdminPage() {
   const [copied, setCopied] = useState("");
   const [enroll, setEnroll] = useState(false);
   const [notAdmin, setNotAdmin] = useState(false);
-  const [mode, setMode] = useState<"signup" | "signin" | "confirm">("signup");
+  const [mode, setMode] = useState<"signup" | "signin" | "confirm" | "forgot" | "recovery">("signup");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -44,23 +44,40 @@ export default function ReaderAdminPage() {
   }, []);
 
   useEffect(() => {
-    setEnroll(new URLSearchParams(window.location.search).get("signup") === "1");
-    setAwaitingPurchase(new URLSearchParams(window.location.search).get("checkout") === "success");
+    const params = new URLSearchParams(window.location.search);
+    const hash = new URLSearchParams(window.location.hash.slice(1));
+    const recovering = params.get("recovery") === "1" || hash.get("type") === "recovery";
+    const authError = hash.get("error_description") || params.get("error_description");
+    setEnroll(params.get("signup") === "1");
+    setAwaitingPurchase(params.get("checkout") === "success");
+    if (authError) {
+      setMode("forgot");
+      setError("This sign-in or reset link is invalid or has expired. Request a new password reset link below.");
+      window.history.replaceState(null, "", "/reader/admin");
+    }
     const client = supabaseClient();
     if (!client) { setReady(true); return; }
-    const { data: listener } = client.auth.onAuthStateChange((_event, next) => {
+    const { data: listener } = client.auth.onAuthStateChange((event, next) => {
       if (currentUser.current !== next?.user.id) {
         setData(null); setNotAdmin(false); setQuote(null);
       }
       currentUser.current = next?.user.id ?? null;
       setSession(next);
+      if (event === "PASSWORD_RECOVERY" || (event === "INITIAL_SESSION" && next && recovering && !authError)) {
+        setMode("recovery"); setPassword(""); setError(""); setMessage("");
+        window.history.replaceState(null, "", "/reader/admin?recovery=1");
+      } else if (event === "INITIAL_SESSION" && !next && recovering && !authError) {
+        setMode("forgot");
+        setError("This reset link is invalid or has expired. Request a new password reset link below.");
+        window.history.replaceState(null, "", "/reader/admin");
+      }
       setReady(true);
     });
     return () => listener.subscription.unsubscribe();
   }, []);
 
   useEffect(() => {
-    if (!session) return;
+    if (!session || mode === "recovery") return;
     let active = true;
     const wantsAdmin = enroll || new URLSearchParams(window.location.search).get("signup") === "1";
     void (async () => {
@@ -74,7 +91,7 @@ export default function ReaderAdminPage() {
       } catch (cause) { if (active) setError(cause instanceof Error ? cause.message : "Could not set up your admin account. Please try again."); }
     })();
     return () => { active = false; };
-  }, [session?.access_token, enroll, refresh]);
+  }, [session?.access_token, enroll, refresh, mode]);
 
   useEffect(() => {
     if (!session || !data || !Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { setQuote(null); return; }
@@ -106,6 +123,7 @@ export default function ReaderAdminPage() {
 
   async function authenticate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     const client = supabaseClient();
     if (!client) { setError("Sign-in is unavailable right now."); return; }
     setBusy(true); setError(""); setMessage("");
@@ -119,12 +137,29 @@ export default function ReaderAdminPage() {
       } else if (mode === "confirm") {
         const { error: cause } = await client.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: "signup" });
         if (cause) throw cause;
+      } else if (mode === "forgot") {
+        const { error: cause } = await client.auth.resetPasswordForEmail(email.trim(), {
+          // Reuse the admin callback already allowlisted for email signups.
+          redirectTo: `${window.location.origin}/reader/admin?signup=1`,
+        });
+        if (cause) throw cause;
+        setMessage("If this address has an account, check your email for a password reset link. It will bring you back here to set your password.");
+      } else if (mode === "recovery") {
+        const { error: cause } = await client.auth.updateUser({ password });
+        if (cause) throw cause;
+        setPassword(""); setMode("signin");
+        setMessage("Password updated. You're signed in to your admin account.");
+        window.history.replaceState(null, "", "/reader/admin");
       } else {
         const { error: cause } = await client.auth.signInWithPassword({ email: email.trim(), password });
         if (cause) throw cause;
       }
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not sign in."); }
     finally { setBusy(false); }
+  }
+
+  function switchMode(next: typeof mode) {
+    setMode(next); setPassword(""); setCode(""); setError(""); setMessage("");
   }
 
   async function oauth() {
@@ -157,14 +192,14 @@ export default function ReaderAdminPage() {
   return <main className={styles.page}>
     <header className={styles.header}>
       <div><span className={styles.eyebrow}>FREEREADER / ADMIN</span><h1>Gold licenses</h1><p>Manage Gold access for your students or group.</p></div>
-      {data && <div className={styles.summary}>Available licenses: <strong>{data.available}</strong> out of {data.total}</div>}
+      {data && mode !== "recovery" && <div className={styles.summary}>Available licenses: <strong>{data.available}</strong> out of {data.total}</div>}
     </header>
-    {!ready ? <p className={styles.message}>Loading…</p> : !session
+    {!ready ? <p className={styles.message}>Loading…</p> : !session || mode === "recovery"
       ? <section className={`${styles.panel} ${styles.loginPanel}`} aria-label="Admin account"><div className={styles.formPanel}>
-        <h2>{mode === "signup" ? "Create an admin account" : mode === "confirm" ? "Confirm your email" : "Sign in to your admin account"}</h2>
-        <p>Purchase and distribute licenses.</p>
-        {mode !== "confirm" && <>
-          <button className={styles.googleButton} type="button" onClick={() => void oauth()}>
+        <h2>{mode === "signup" ? "Create an admin account" : mode === "confirm" ? "Confirm your email" : mode === "forgot" ? "Reset your password" : mode === "recovery" ? "Set a new password" : "Sign in to your admin account"}</h2>
+        <p>{mode === "forgot" ? "Enter your admin email to reset your password or set one for the first time." : mode === "recovery" ? "Choose a password for your admin account. You'll stay on this page." : "Purchase and distribute licenses."}</p>
+        {(mode === "signup" || mode === "signin") && <>
+          <button className={styles.googleButton} type="button" disabled={busy} onClick={() => void oauth()}>
             <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
               <path fill="#4285F4" d="M21.35 12.22c0-.7-.06-1.36-.18-2H12v3.78h5.24a4.48 4.48 0 0 1-1.95 2.94v2.45h3.16c1.85-1.7 2.9-4.22 2.9-7.17Z" />
               <path fill="#34A853" d="M12 21.5c2.64 0 4.86-.87 6.48-2.36l-3.16-2.45c-.88.59-2 .94-3.32.94-2.55 0-4.72-1.72-5.49-4.03H3.26v2.53A9.8 9.8 0 0 0 12 21.5Z" />
@@ -176,17 +211,21 @@ export default function ReaderAdminPage() {
           <div className={styles.divider}>or use email</div>
         </>}
         <form onSubmit={(event) => void authenticate(event)} className={styles.form}>
-          <label>Email address<input type="email" autoComplete="email" required value={email} readOnly={mode === "confirm"} onChange={(event) => setEmail(event.target.value)} /></label>
+          {mode !== "recovery" && <label>Email address<input type="email" autoComplete="email" required value={email} readOnly={mode === "confirm"} onChange={(event) => setEmail(event.target.value)} /></label>}
           {mode === "confirm" ? <label>Confirmation code<input required value={code} autoComplete="one-time-code" onChange={(event) => setCode(event.target.value)} /></label>
-            : <label>Password<input type="password" required minLength={6} autoComplete={mode === "signup" ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} /></label>}
+            : mode !== "forgot" && <label>{mode === "recovery" ? "New password" : "Password"}<input type="password" required minLength={6} autoComplete={mode === "signup" || mode === "recovery" ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} /></label>}
           {error && <p role="alert" className={styles.error}>{error}</p>}{message && <p role="status">{message}</p>}
-          <button className={styles.primary} disabled={busy}>{busy ? "Please wait…" : mode === "signup" ? "Create admin account" : mode === "confirm" ? "Confirm email" : "Sign in"}</button>
+          <button className={styles.primary} disabled={busy}>{busy ? "Please wait…" : mode === "signup" ? "Create admin account" : mode === "confirm" ? "Confirm email" : mode === "forgot" ? "Send password reset link" : mode === "recovery" ? "Save new password" : "Sign in"}</button>
         </form>
-        <button className={styles.textButton} type="button" onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setError(""); }}>
-          {mode === "signin" ? "New here? Create an admin account" : "Already have an account? Sign in"}</button>
+        {mode !== "recovery" && <>
+          {mode !== "forgot" && <button className={styles.textButton} type="button" disabled={busy} onClick={() => switchMode("forgot")}>Forgot password?</button>}
+          <button className={styles.textButton} type="button" disabled={busy} onClick={() => switchMode(mode === "signin" ? "signup" : "signin")}>
+            {mode === "signin" ? "New here? Create an admin account" : mode === "forgot" ? "Back to sign in" : "Already have an account? Sign in"}</button>
+        </>}
       </div></section>
       : <>
         {error && <p className={styles.error} role="alert">{error}</p>}
+        {message && <p className={styles.message} role="status">{message}</p>}
         {notAdmin && <section className={styles.panel}><div className={styles.formPanel}><h2>Admin access</h2>
           <p>This account is not set up as an administrator yet.</p>
           <button className={styles.primary} type="button" onClick={() => { setEnroll(true); setNotAdmin(false); }}>Create an admin portal</button>
@@ -200,7 +239,6 @@ export default function ReaderAdminPage() {
           {quote ? <div className={styles.estimate}><span>{quote.prorated ? "Estimated due now (prorated)" : "Due today"}</span><strong>{dollars(quote.amount_cents)}</strong>
             <span>{dollars(quote.renewal_total_cents)} total per year at renewal{quote.renews_at ? ` on ${expiryFormat.format(new Date(quote.renews_at))}` : ""}.</span></div>
             : <p>{quoteError || "Enter a valid quantity to see your total."}</p>}
-          {message && <p role="status">{message}</p>}
           <button type="button" className={styles.primary} disabled={!quote || busy} onClick={() => void checkout()}>{busy ? "Processing…" : "Purchase licenses"}</button>
           <p>Final prorated amount is calculated by Stripe at checkout. Licenses appear after payment.</p>
         </div></section>}
