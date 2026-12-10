@@ -1,4 +1,4 @@
-.appShell {
+.appShell, .modalBackdrop, .settingsBackdrop {
   --app-blue: #365bd6;
   --app-indigo: #365bd6;
   --app-label: #202633;
@@ -6,6 +6,8 @@
   --app-fill: #e8ecf3;
   --app-grouped: #f6f7fb;
   --border: #e2e6ee;
+}
+.appShell {
   min-height: 100dvh;
   color: var(--app-label);
   background: var(--app-grouped);

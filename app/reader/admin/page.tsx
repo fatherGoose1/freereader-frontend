@@ -219,7 +219,6 @@ export default function ReaderAdminPage() {
         </div></section>}
         {data && <section className={styles.panel} aria-label="Purchase Gold licenses"><div className={styles.formPanel}>
           <h2>Add Gold licenses</h2><p>$10 per license per year. Share a redemption link with each student.</p>
-          {data.pool?.status === "checkout" && <p>A checkout is in progress. You can return to it or change the quantity below.</p>}
           {data.pool?.status === "active" && <p>All licenses renew together on {expiryFormat.format(new Date(data.pool.renews_at))}. Additional licenses are prorated until that date.</p>}
           <label className={styles.quantity}>Number of new licenses<input type="number" min="1" max="1000" step="1" placeholder="0" value={quantity === 0 ? "" : quantity}
             onChange={(event) => setQuantity(Number.isInteger(event.target.valueAsNumber) ? event.target.valueAsNumber : 0)} /></label>

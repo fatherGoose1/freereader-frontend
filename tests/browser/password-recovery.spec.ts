@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator } from "@playwright/test";
 import { loadEnvConfig } from "@next/env";
 
 loadEnvConfig(process.cwd());
@@ -10,6 +10,13 @@ const user = {
 };
 const payload = Buffer.from(JSON.stringify({ sub: user.id, exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64url");
 const recoveryHash = `#access_token=eyJhbGciOiJIUzI1NiJ9.${payload}.signature&refresh_token=recovery-refresh&token_type=bearer&expires_in=3600&type=recovery`;
+
+async function expectBlueAction(button: Locator) {
+  await expect(button).toBeVisible();
+  await expect(button).toBeInViewport();
+  await expect(button).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(button).toHaveCSS("background-color", /^rgb\((54, 91, 214|41, 75, 190)\)$/);
+}
 
 test.beforeEach(async ({ page }) => {
   test.skip(!process.env.NEXT_PUBLIC_SUPABASE_URL, "Supabase frontend URL is needed for browser auth simulation");
@@ -39,6 +46,7 @@ test("reader reset is isolated, closes after one save, and returns to the origin
   await page.goto(`/reader/audiobooks?recovery=1&next=${encodeURIComponent(next)}${recoveryHash}`);
   const reset = page.getByRole("dialog", { name: "Set a new password", exact: true });
   await expect(reset).toBeVisible();
+  await expectBlueAction(reset.getByRole("button", { name: "Save new password" }));
   await page.waitForTimeout(500); // Allow any automatic first-login offer/usage effects to run.
   expect(appRequests).toBe(0);
   await expect(page.getByRole("button", { name: "Account settings" })).toHaveCount(0);
@@ -49,6 +57,7 @@ test("reader reset is isolated, closes after one save, and returns to the origin
   await expect(reset).toHaveCount(0);
   const login = page.getByRole("dialog", { name: "Sign in with your new password" });
   await expect(login).toBeVisible();
+  await expectBlueAction(login.getByRole("button", { name: "Sign in with email" }));
   expect(passwordUpdates).toBe(1);
   expect(logouts).toBe(1);
   expect(appRequests).toBe(0);
@@ -75,6 +84,7 @@ test("reset email preserves the reader page and does not carry Gold-offer intent
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   const login = page.getByRole("dialog", { name: "Sign in to generate audio" });
   await login.getByRole("button", { name: "Forgot password?" }).click();
+  await expectBlueAction(login.getByRole("button", { name: "Send reset link" }));
   await login.getByLabel("Email address").fill(user.email);
   await page.route("**/auth/v1/recover?**", (route) => {
     const callback = new URL(new URL(route.request().url()).searchParams.get("redirect_to")!);
@@ -105,6 +115,7 @@ test("a legacy reset link cannot trigger a stale Gold checkout or offer", async 
 test("a reset callback falling back to the homepage retains its admin destination", async ({ page }) => {
   await page.goto(`/?recovery=1&next=%2Freader%2Fadmin${recoveryHash}`);
   await expect(page.getByRole("dialog", { name: "Set a new password", exact: true })).toBeVisible();
+  await expectBlueAction(page.getByRole("dialog").getByRole("button", { name: "Save new password" }));
   expect(new URL(page.url()).searchParams.get("next")).toBe("/reader/admin");
   await expect(page.getByRole("button", { name: "Account settings" })).toHaveCount(0);
 });
@@ -114,6 +125,6 @@ test("an expired reset link can be requested again without leaving the original 
   const dialog = page.getByRole("dialog", { name: "Request a new reset link" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("alert")).toContainText("expired");
-  await expect(dialog.getByRole("button", { name: "Send reset link" })).toBeVisible();
+  await expectBlueAction(dialog.getByRole("button", { name: "Send reset link" }));
   expect(new URL(page.url()).pathname).toBe("/reader/admin");
 });
