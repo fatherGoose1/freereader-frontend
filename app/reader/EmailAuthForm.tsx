@@ -2,18 +2,24 @@
 
 import { useState, type FormEvent } from "react";
 import { supabaseClient } from "./supabase";
+import { passwordRecoveryClient } from "./recoveryClient";
+import { passwordResetRedirect } from "./passwordRecovery";
 import styles from "./reader.module.css";
 
 type Mode = "sign-in" | "sign-up" | "confirm" | "forgot" | "recovery";
 
-export default function EmailAuthForm({ recovery, offer }: { recovery: boolean; offer?: "gold1" }) {
-  const [mode, setMode] = useState<Mode>(recovery ? "recovery" : "sign-in");
-  const [email, setEmail] = useState("");
+export default function EmailAuthForm({ recovery = false, offer, initialEmail = "", initialMessage = "", initialMode = "sign-in", returnTo,
+  onPasswordUpdated, onSignedIn }: {
+  recovery?: boolean; offer?: "gold1"; initialEmail?: string; initialMessage?: string; initialMode?: "sign-in" | "forgot";
+  returnTo?: string; onPasswordUpdated?: () => Promise<void>; onSignedIn?: () => void;
+}) {
+  const [mode, setMode] = useState<Mode>(recovery ? "recovery" : initialMode);
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(initialMessage);
   const currentMode = recovery ? "recovery" : mode;
 
   function switchMode(next: Mode) {
@@ -51,18 +57,21 @@ export default function EmailAuthForm({ recovery, offer }: { recovery: boolean; 
         setMessage("Email confirmed. You're signed in.");
       } else if (currentMode === "forgot") {
         const { error: authError } = await client.auth.resetPasswordForEmail(email.trim(), {
-          redirectTo: emailRedirectTo,
+          redirectTo: passwordResetRedirect(new URL(returnTo ?? window.location.href, window.location.origin)),
         });
         if (authError) throw authError;
         setMessage("If this address has an account, check your email for a password reset link.");
       } else if (currentMode === "recovery") {
-        const { error: authError } = await client.auth.updateUser({ password });
+        const recoveryClient = passwordRecoveryClient();
+        if (!recoveryClient) throw new Error("Password reset is unavailable right now.");
+        const { error: authError } = await recoveryClient.auth.updateUser({ password });
         if (authError) throw authError;
         setPassword("");
-        setMessage("Password updated. You can close this window and continue reading.");
+        await onPasswordUpdated?.();
       } else {
         const { error: authError } = await client.auth.signInWithPassword({ email: email.trim(), password });
         if (authError) throw authError;
+        onSignedIn?.();
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Something went wrong. Please try again.");

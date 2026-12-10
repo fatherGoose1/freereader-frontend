@@ -37,6 +37,8 @@ import Link from "next/link";
 import ReaderIcon from "./ReaderIcon";
 import { supabaseClient } from "./supabase";
 import EmailAuthForm from "./EmailAuthForm";
+import { usePasswordRecovery } from "../components/PasswordRecovery";
+import { isPasswordRecoveryUrl } from "./passwordRecovery";
 import { synchronizeLibrary } from "./accountSync";
 import ScanDialog from "./ScanDialog";
 import { deleteScan, downloadScanPdf } from "./scanClient";
@@ -333,7 +335,9 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [libraryLoaded, setLibraryLoaded] = useState(false);
-  const [session, setSession] = useState<Session | null>(null);
+  const { active: recoveringPassword, suppressPromotions } = usePasswordRecovery();
+  const [accountSession, setSession] = useState<Session | null>(null);
+  const session = recoveringPassword ? null : accountSession;
   const [authReady, setAuthReady] = useState(false);
   const [accountNoticeDismissed, setAccountNoticeDismissed] = useState(false);
   const [monthlyOfferLive, setMonthlyOfferLive] = useState(true);
@@ -362,7 +366,6 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   const redeemAttempt = useRef("");
   const [loginOpen, setLoginOpen] = useState(false);
   const [loginError, setLoginError] = useState("");
-  const [loginRecovery, setLoginRecovery] = useState(false);
   const [usage, setUsage] = useState<Awaited<ReturnType<typeof fetchUsage>> | null>(null);
   const [usageOwner, setUsageOwner] = useState<string | null>(null);
   const [upgradeInterval, setUpgradeInterval] = useState<EnhancedInterval>("yearly");
@@ -587,10 +590,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     const supabase = supabaseClient();
     if (!supabase) { setAuthReady(true); return; }
     const { data } = supabase.auth.onAuthStateChange((_event, next) => {
-      if (_event === "PASSWORD_RECOVERY") {
-        setLoginRecovery(true);
-        setLoginOpen(true);
-      }
+      if (isPasswordRecoveryUrl(new URL(window.location.href))) { setSession(null); setAuthReady(true); return; }
       if (_event === "INITIAL_SESSION" && !next) {
         // A canceled Google round trip must not consent a later, unrelated sign-in.
         try { sessionStorage.removeItem(GOLD_OFFER_PENDING_KEY); } catch { /* Storage may be unavailable. */ }
@@ -624,6 +624,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   }, [managed]);
 
   useEffect(() => {
+    if (isPasswordRecoveryUrl(new URL(window.location.href)) || suppressPromotions) return;
     let returning: string | null = null;
     try {
       returning = sessionStorage.getItem(GOLD_OFFER_RETURN_KEY);
@@ -635,17 +636,16 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       return;
     }
     if (!managed && (offer === "gold50" || offer === "gold25" || offer === "gold1")) setGoldOfferActive(offer);
-  }, [managed]);
+  }, [managed, suppressPromotions]);
 
   useEffect(() => {
-    if (!goldOfferActive || !authReady || managed || goldOfferStarted.current) return;
+    if (!goldOfferActive || !authReady || managed || suppressPromotions || goldOfferStarted.current) return;
     goldOfferStarted.current = true;
     if (!session) {
       if (goldOfferActive === "gold25" || goldOfferActive === "gold1") {
         // The signup may have used email/password, Google or Apple. Let the
         // reader choose the original identity instead of forcing Google OAuth.
         goldOfferStarted.current = false;
-        setLoginRecovery(false);
         setLoginOpen(true);
         return;
       }
@@ -676,7 +676,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
           ? goldOfferActive === "gold1" ? "This $1 offer is for accounts that have never had a subscription or trial."
             : "This offer is available only to opted-in accounts that have never had Gold."
           : "We couldn't open your discounted checkout. Please try again."));
-  }, [goldOfferActive, goldOfferAttempt, authReady, managed, session?.access_token]);
+  }, [goldOfferActive, goldOfferAttempt, authReady, managed, session?.access_token, suppressPromotions]);
 
   function leaveGoldOffer() {
     try { sessionStorage.removeItem(GOLD_OFFER_RETURN_KEY); } catch { /* Storage may be unavailable. */ }
@@ -793,7 +793,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   }, [redeemCode, managed, authReady, session, planReady, usageOwner, enhanced, claimLicense]);
 
   useEffect(() => {
-    if (!showUpgradePrompts || !session) return;
+    if (!showUpgradePrompts || !session || suppressPromotions) return;
     let queued: string | null = null;
     try { queued = sessionStorage.getItem("freereaderUpgradePlan"); } catch { /* unavailable */ }
     if (isEnhancedPlan(queued)) return;
@@ -804,7 +804,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     } catch { /* A private session can still dismiss the modal. */ }
     setLoginOpen(false);
     setUpgradeOpen(true);
-  }, [showUpgradePrompts, session?.user.id]);
+  }, [showUpgradePrompts, session?.user.id, suppressPromotions]);
 
   // The server catalog is shared with iOS; fetch it whenever the voice picker
   // opens so a voice created on another device appears here automatically.
@@ -840,7 +840,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
 
   // Continue Gold checkout after the Google round trip started from the upgrade notice.
   useEffect(() => {
-    if (managed || !session) return;
+    if (managed || !session || suppressPromotions) return;
     let queued: string | null = null;
     try { queued = sessionStorage.getItem("freereaderUpgradePlan"); } catch { /* unavailable */ }
     const url = new URL(window.location.href);
@@ -859,10 +859,10 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
         setUpgradeError("Couldn't open checkout. Please try again.");
         setUpgradeOpen(true);
       });
-  }, [managed, session]);
+  }, [managed, session, suppressPromotions]);
 
   useEffect(() => {
-    if (managed || !authReady || session) return;
+    if (managed || !authReady || session || suppressPromotions) return;
     let queued: string | null = null;
     try { queued = sessionStorage.getItem("freereaderUpgradePlan"); } catch { /* unavailable */ }
     if (!isEnhancedPlan(queued)) return;
@@ -870,7 +870,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     setUpgradeInterval(queued === ENHANCED_PLANS.monthly ? "monthly" : "yearly");
     setUpgradeError("Google sign-in didn't finish. Sign in and try again.");
     setUpgradeOpen(true);
-  }, [managed, authReady, session]);
+  }, [managed, authReady, session, suppressPromotions]);
 
   useEffect(() => {
     if (managed || !libraryLoaded || !session || !enhanced) return;
@@ -914,7 +914,6 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   }
 
   function signIn() {
-    setLoginRecovery(false);
     setLoginError("");
     setLoginOpen(true);
   }
@@ -1000,8 +999,8 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       <ReaderIcon name="crown" /><span>Upgrade</span>
     </button>
   );
-  const upgradeDialog = upgradeOpen && <GoldDialog session={session} initialInterval={upgradeInterval} initialError={upgradeError} onClose={() => { setUpgradeOpen(false); setUpgradeError(""); }} />;
-  const redeemDialog = redeemOpen && session && !loginRecovery && <div className={styles.modalBackdrop} onMouseDown={() => !redeemBusy && setRedeemOpen(false)}>
+  const upgradeDialog = !recoveringPassword && upgradeOpen && <GoldDialog session={session} initialInterval={upgradeInterval} initialError={upgradeError} onClose={() => { setUpgradeOpen(false); setUpgradeError(""); }} />;
+  const redeemDialog = redeemOpen && session && <div className={styles.modalBackdrop} onMouseDown={() => !redeemBusy && setRedeemOpen(false)}>
     <form className={`${styles.modal} ${styles.goldModal}`} role="dialog" aria-modal="true" aria-label="Redeem a code"
       onMouseDown={(event) => event.stopPropagation()} onSubmit={(event) => {
         event.preventDefault();
@@ -1021,7 +1020,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       </div>
     </form>
   </div>;
-  const goldOfferDialog = goldOfferActive && <div className={styles.modalBackdrop}>
+  const goldOfferDialog = !suppressPromotions && goldOfferActive && <div className={styles.modalBackdrop}>
     <div className={`${styles.modal} ${styles.goldModal}`} role="dialog" aria-modal="true" aria-label={goldOfferActive === "gold1" ? "Your $1 first month of Gold" : `Your ${goldOfferActive === "gold25" ? "25" : "50"}% off Gold offer`}>
       <h2>{goldOfferActive === "gold1" ? "Gold for $1 your first month" : `${goldOfferActive === "gold25" ? "25" : "50"}% off FreeReader Gold`}</h2>
       <p>{goldOfferActive === "gold1" ? "The first month is $1. Your subscription begins at checkout and renews at the regular monthly rate." : "Your subscription starts when you complete Stripe checkout and renews at the discounted rate."}</p>
@@ -1036,18 +1035,16 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       <button className={styles.goldOfferDismiss} type="button" onClick={leaveGoldOffer}>Back to library</button>
     </div>
   </div>;
-  const loginDialog = loginOpen && (!session || loginRecovery) && <div className={styles.modalBackdrop} onMouseDown={closeLogin}>
+  const loginDialog = !recoveringPassword && loginOpen && !session && <div className={styles.modalBackdrop} onMouseDown={closeLogin}>
     <div className={`${styles.modal} ${styles.goldModal}`} role="dialog" aria-modal="true" aria-label="Sign in to generate audio" onMouseDown={(event) => event.stopPropagation()}>
       <button className={styles.goldClose} type="button" aria-label="Close" onClick={closeLogin}><ReaderIcon name="close" /></button>
-      <h2>{loginRecovery ? "Set a new password" : redeemCode ? "Sign in to redeem your code" : "Sign in to listen"}</h2>
-      {!loginRecovery && <>
-        <p>Sign in to generate up to 1 hour of audio each day.</p>
-        {loginError && <p role="alert">{loginError}</p>}
-        <button type="button" className={styles.primaryAction} onClick={() => void beginGoogleSignIn()}>Continue with Google</button>
-        {goldOfferActive === "gold25" && <button type="button" onClick={() => void beginAppleOfferSignIn()}>Continue with Apple</button>}
-        <div className={styles.emailAuthDivider}>or use email</div>
-      </>}
-      <EmailAuthForm key={loginRecovery ? "recovery" : "email"} recovery={loginRecovery} offer={goldOfferActive === "gold1" ? "gold1" : undefined} />
+      <h2>{redeemCode ? "Sign in to redeem your code" : "Sign in to listen"}</h2>
+      <p>Sign in to generate up to 1 hour of audio each day.</p>
+      {loginError && <p role="alert">{loginError}</p>}
+      <button type="button" className={styles.primaryAction} onClick={() => void beginGoogleSignIn()}>Continue with Google</button>
+      {goldOfferActive === "gold25" && <button type="button" onClick={() => void beginAppleOfferSignIn()}>Continue with Apple</button>}
+      <div className={styles.emailAuthDivider}>or use email</div>
+      <EmailAuthForm offer={goldOfferActive === "gold1" ? "gold1" : undefined} />
     </div>
   </div>;
 

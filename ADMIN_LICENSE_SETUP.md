@@ -4,6 +4,13 @@ The admin-only signup and license portal live at `/reader/admin`; `/pricing` lin
 `/reader/admin?signup=1`. Existing database administrators continue to use the same
 portal. New admins enroll after a verified Supabase sign-in.
 
+The admin page's **Forgot password?** flow also sets the first password for a
+pre-provisioned account. Reset links carry `recovery=1` and a same-origin `next`
+path, so the email can be opened in a new tab or private browser. Recovery uses
+an isolated, tab-scoped Auth client; after saving the password, it discards the
+recovery session and requires a fresh sign-in before opening the original page.
+Gold promotions and pending checkouts cannot interrupt this flow.
+
 Before enabling purchases:
 
 1. Deploy `koko-backend-gold` with migration `20261117_0046` applied, then deploy

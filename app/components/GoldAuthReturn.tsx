@@ -7,6 +7,7 @@ import { supabaseClient } from "../reader/supabase";
 import { GOLD_OFFER_RETURN_KEY } from "../reader/goldOffer";
 import { pendingLicense } from "../reader/licenses";
 import { isAuthCallbackUrl, rememberAuthReturn } from "../reader/authCallback";
+import { isPasswordRecoveryUrl } from "../reader/passwordRecovery";
 
 // Supabase sends users to the site URL when a requested OAuth redirect is not
 // allow-listed. Recover a pending Gold checkout instead of leaving them home.
@@ -14,6 +15,7 @@ export default function GoldAuthReturn() {
   const pathname = usePathname();
   useEffect(() => {
     if (pathname !== "/") return;
+    if (isPasswordRecoveryUrl(new URL(window.location.href))) return;
     // Stale pending state from an earlier visit must not hijack a normal page
     // load; only an actual OAuth or email-confirmation return may resume work.
     if (!isAuthCallbackUrl(new URL(window.location.href))) return;
