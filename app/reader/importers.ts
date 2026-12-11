@@ -276,10 +276,26 @@ async function parsePdf(buffer: ArrayBuffer, fallbackTitle: string): Promise<Par
     const pdf = await task.promise;
     const builder = new BookBuilder();
     const content = await extractPdfNarration(pdf);
-    for (const { page, text } of content.pages) {
-      const start = builder.blocks.length;
-      builder.plainText(text, page);
-      for (const block of builder.blocks.slice(start)) block.page = page;
+    for (const { page, paragraphs } of content.pages) {
+      for (const paragraph of paragraphs) {
+        let offset = 0;
+        for (const text of chunkText(paragraph.text)) {
+          const start = paragraph.text.indexOf(text, offset);
+          offset = start + text.length;
+          if (paragraph.heading && !paragraph.readingSpans.length) builder.chapter(text);
+          else builder.paragraph(text, page);
+          const block = builder.blocks.at(-1)!;
+          block.page = page;
+          block.readingSpans = paragraph.readingSpans.flatMap((span) => {
+            const left = Math.max(start, span.start), right = Math.min(offset, span.start + span.length);
+            return right > left ? [{ ...span, start: left - start, length: right - left }] : [];
+          });
+          block.pdfSourceSpans = paragraph.pdfSourceSpans.flatMap((span) => {
+            const left = Math.max(start, span.start), right = Math.min(offset, span.start + span.length);
+            return right > left ? [{ ...span, start: left - start, length: right - left, offset: span.offset + left - span.start }] : [];
+          });
+        }
+      }
     }
     return { title: fallbackTitle, format: "pdf", chapters: builder.chapters, blocks: builder.blocks,
       pdfNarrationRevision: PDF_NARRATION_REVISION, pdfExcludedItems: content.excludedItems,

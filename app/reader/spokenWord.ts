@@ -7,11 +7,17 @@ export function spokenWords(text: string): SpokenWord[] {
 }
 
 function displayedWords(text: string): SpokenWord[] {
-  // A publisher may join two words with a dash or punctuation where the speech
-  // normalizer inserts a space (e.g. "questions.—How"). Whitespace alone cannot
-  // identify the two distinct words in the original document.
-  return [...text.matchAll(/[\p{L}\p{N}]+(?:[.'’_-][\p{L}\p{N}]+)*/gu)]
-    .map((match) => ({ start: match.index, length: match[0].length }));
+  // Kokoro cues index whitespace tokens in the text sent to speech, not lexical
+  // words. Preserve internal punctuation in e.g. 10:7 or 1,234.56, and split only
+  // where our speech normalizer introduces spaces. Equal-length replacements
+  // retain the publisher's original UTF-16 offsets, including after an em dash.
+  const boundaries = text.replace(/-{2,}|[‒–—―]/g, (separator) => " ".repeat(separator.length))
+    .replace(/[_\[\]/#]/g, " ");
+  return [...boundaries.matchAll(/\S+/gu)].flatMap((token) => {
+    // Trim surrounding punctuation without splitting a single spoken token.
+    const word = token[0].match(/[\p{L}\p{N}](?:[\s\S]*[\p{L}\p{N}\p{M}])?/u);
+    return word ? [{ start: token.index + word.index!, length: word[0].length }] : [];
+  });
 }
 
 export function parseWordTimings(value: unknown): WordTiming[] | undefined {

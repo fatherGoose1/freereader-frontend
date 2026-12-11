@@ -3,6 +3,25 @@ import test from "node:test";
 import { normalizeForSpeech } from "./speechText";
 import { matchWordTimings, parseWordTimings, spokenWords, wordAtTime } from "./spokenWord";
 
+const purvesPassages = [
+  "faithful in ministry (John 10:7–9). Christological specificity is required to take us beyond either pragmatic or ecclesial practice models of pastoral work, to clarify the nature of pastoral work.",
+  "The position for which I argue is this: first, Jesus Christ is himself both God’s saving Word of address to humankind, the human response of hearing and receiving that Word and acting in perfectand obedience toward God (see John 5:17–47; 10:30;",
+];
+
+for (const passage of purvesPassages) {
+  test(`Kokoro citation timings stay mapped: ${passage.slice(0, 35)}`, () => {
+    const spoken = normalizeForSpeech(passage);
+    const words = spokenWords(spoken);
+    const cues = matchWordTimings(passage, spoken, words.map((_, index) => [index, index, index + .8]));
+    assert.equal(cues.length, words.length, `Dropped word cues for: ${spoken}`);
+    for (const reference of passage.includes("10:7") ? ["10:7", "9"] : ["5:17", "47", "10:30"]) {
+      const cue = cues.find(({ word }) => passage.slice(word.start, word.start + word.length) === reference);
+      assert.ok(cue, `No cue for reference ${reference}`);
+    }
+    assert.equal(cues.at(-1)!.word.start, passage.lastIndexOf(passage.includes("10:7") ? "work" : "10:30"));
+  });
+}
+
 test("word positions preserve the original whitespace, punctuation and Unicode", () => {
   const text = "Hello,  世界!\nDon't stop.";
   assert.deepEqual(spokenWords(text).map(({ start, length }) => text.slice(start, start + length)),
@@ -43,4 +62,27 @@ test("word timings stay mapped after an em dash joins two displayed words", () =
   assert.ok(how);
   assert.equal(how.word.start, text.indexOf("How"));
   assert.deepEqual(wordAtTime(cues, how.startSeconds + .2), how.word);
+});
+
+test("speech-token boundaries preserve citations, clock times, amounts and internal punctuation", () => {
+  const text = "At 12:30, read John 3:16–18; pay $1,234.56. Keep author@example.org and one(two)three. Split first_second and 1/2.";
+  const spoken = normalizeForSpeech(text);
+  const words = spokenWords(spoken);
+  const cues = matchWordTimings(text, spoken, words.map((_, index) => [index, index, index + .8]));
+  assert.equal(cues.length, words.length);
+  assert.deepEqual(cues.map(({ word }) => text.slice(word.start, word.start + word.length)),
+    ["At", "12:30", "read", "John", "3:16", "18", "pay", "1,234.56", "Keep", "author@example.org", "and", "one(two)three", "Split", "first", "second", "and", "1", "2"]);
+});
+
+test("normalization preserves decomposed-accent source offsets and punctuation-only timing gaps", () => {
+  const text = "Cafe\u0301 ... ‘John 10:7–9.’ Then speak.";
+  const spoken = normalizeForSpeech(text);
+  const words = spokenWords(spoken);
+  const timings = words.flatMap((word, index) => /[\p{L}\p{N}]/u.test(spoken.slice(word.start, word.start + word.length))
+    ? [[index, index, index + .8] as [number, number, number]] : []);
+  const cues = matchWordTimings(text, spoken, timings);
+  assert.equal(cues.length, timings.length);
+  assert.deepEqual(cues.map(({ word }) => text.slice(word.start, word.start + word.length)), ["Cafe\u0301", "John", "10:7", "9", "Then", "speak"]);
+  assert.equal(cues.at(-1)!.word.start, text.indexOf("speak"));
+  assert.deepEqual(matchWordTimings("one two", "only.", [[0, 0, 1]]), []);
 });

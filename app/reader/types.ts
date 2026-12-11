@@ -1,5 +1,6 @@
 import type { SpeechLanguage } from "./speech";
 import type { NarratorVoice } from "./voices";
+import type { ReadingOptions, ReadingSpan, PdfSourceSpan } from "./readingOptions";
 
 export type DocumentFormat = "epub" | "pdf" | "txt" | "docx" | "html" | "md";
 
@@ -9,6 +10,8 @@ export interface TextBlock {
   chapterIndex: number;
   isHeading: boolean;
   page?: number;
+  readingSpans?: ReadingSpan[];
+  pdfSourceSpans?: PdfSourceSpan[];
 }
 
 export interface Chapter {
@@ -46,6 +49,7 @@ export interface LibraryBook {
   pdfNarrationRevision?: number;
   pdfExcludedItems?: Record<string, number[]>;
   pdfOriginalTextHash?: string;
+  readingOptions?: ReadingOptions;
   cover?: Blob;
 }
 

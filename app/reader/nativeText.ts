@@ -68,6 +68,27 @@ export function pdfPageForBlock(blocks: TextBlock[], index: number): number {
     ?? [...blocks.slice(0, index)].reverse().find((block) => block.page)?.page ?? 1;
 }
 
+/** Explicit PDF item locations survive column reordering and discretionary-hyphen cleanup. */
+export function pdfSourceRanges(block: TextBlock, textDivs: HTMLElement[], word?: SpokenWord): Range[] {
+  return (block.pdfSourceSpans ?? []).flatMap((span) => {
+    const start = Math.max(span.start, word?.start ?? 0);
+    const end = Math.min(span.start + span.length, word ? word.start + word.length : block.text.length);
+    const div = textDivs[span.item];
+    if (end <= start || !div) return [];
+    const from = span.offset + start - span.start, to = from + end - start;
+    const walker = div.ownerDocument.createTreeWalker(div, 4 /* SHOW_TEXT */);
+    const range = div.ownerDocument.createRange();
+    let cursor = 0, node: Node | null, started = false;
+    while ((node = walker.nextNode())) {
+      const length = node.textContent?.length ?? 0;
+      if (!started && from < cursor + length) { range.setStart(node, from - cursor); started = true; }
+      if (started && to <= cursor + length) { range.setEnd(node, to - cursor); return [range]; }
+      cursor += length;
+    }
+    return [];
+  });
+}
+
 export function matchNativeBlocks(index: NativeTextIndex, blocks: TextBlock[]): Map<number, Range[]> {
   const ranges = new Map<number, Range[]>();
   let offset = 0;

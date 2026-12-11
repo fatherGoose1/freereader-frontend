@@ -9,6 +9,7 @@ import type { DocumentVersion } from "./model";
 import { recordEduEvent } from "./telemetry";
 import { failureCategory } from "../reader/importErrors";
 import { fileTypeHint, MAX_IMPORT_BYTES } from "../reader/importFormats";
+import { cleanReadingCopy } from "../reader/readingOptions";
 
 export async function uploadDocument(schoolId: string, file: File, status: (message: string) => void, userId: string) {
   try { return await performUpload(schoolId, file, status, userId); }
@@ -26,7 +27,9 @@ async function performUpload(schoolId: string, file: File, status: (message: str
   const maximum = Math.min(MAX_IMPORT_BYTES, Number(process.env.NEXT_PUBLIC_EDU_MAX_ORIGINAL_BYTES) || MAX_IMPORT_BYTES);
   if (file.size > maximum) throw new Error(`Original documents must be ${Math.floor(maximum / 1024 / 1024)} MiB or smaller.`);
   status(`Reading ${file.name}…`);
-  const parsed = await parseFile(file);
+  const imported = await parseFile(file);
+  const parsed = imported.format === "pdf" ? cleanReadingCopy(imported) : imported;
+  if (!parsed.blocks.some((block) => !block.isHeading && block.text.trim())) throw new Error("No readable body text was found in this document.");
   const time = new Date().toISOString();
   const language = parsed.language ?? detectSpeechLanguage(parsed.blocks.map((block) => block.text).join(" ").slice(0, 20_000)) ?? "en";
   const book: LibraryBook & { speechTexts: string[] } = { ...parsed, id: crypto.randomUUID(), language,

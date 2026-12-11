@@ -1,0 +1,50 @@
+.popover { overscroll-behavior: contain; }
+.popover p { margin: 8px 0; }
+.hint, .popover small { color: #7c879a; font-size: 11px; line-height: 1.6; }
+.content button { min-height: 32px; padding: 6px 9px; border: 1px solid #e1e8f5; border-radius: 7px; background: #f3f6fc; color: #425d98; font-size: 12px; }
+.content button:hover:not(:disabled) { background: #eaf0fc; border-color: #a8b9ed; }
+.popover summary:focus-visible { outline: 3px solid #8ba7ff; outline-offset: 3px; }
+.content { min-width: 0; }
+.content section { padding: 16px 0; }
+.content section + section { border-top: 1px solid #e6eaf2; }
+.sectionHeading { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 600; }
+.popover .option { padding: 8px 0; }
+.popover .option > span { display: grid; min-width: 0; gap: 3px; }
+.field { display: grid; gap: 6px; margin: 12px 0; color: #67758d; font-size: 12px; }
+.field input, .field textarea { width: 100%; min-width: 0; box-sizing: border-box; padding: 8px; color: #425d98; border: 1px solid #e1e8f5; border-radius: 7px; background: #f3f6fc; font: inherit; }
+.field textarea { resize: vertical; }
+.field small, .hint { font-weight: 400; }
+.sectionTitle { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.editor, .preview { margin-top: 12px; padding: 12px; border: 1px solid #e1e8f5; border-radius: 8px; background: #f7f9fd; }
+.list { margin: 14px 0; padding: 0; list-style: none; }
+.list li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 13px 0; border-bottom: 1px solid #edf0f6; }
+.list li > span { min-width: 0; overflow-wrap: anywhere; }
+.list small { display: block; }
+.empty { padding: 12px; border: 1px dashed #d8e0ed; border-radius: 8px; font-size: 12px; }
+.popover summary { cursor: pointer; padding: 8px 0; color: #67758d; font-size: 13px; font-weight: 600; }
+.content .pronunciationSection { margin: 0 0 16px; padding: 6px 12px; background: #f0f4ff; border: 1px solid #ccd8f5; border-left: 3px solid #5274ce; border-radius: 8px; }
+.content .pronunciationSection + section { padding-top: 0; border-top: 0; }
+.popover .pronunciationSummary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: #2e509a; list-style: none; font-size: 13px; }
+.pronunciationSummary::-webkit-details-marker { display: none; }
+.pronunciationSummary::before { content: ""; flex-shrink: 0; border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 5px solid currentColor; }
+details[open] > .pronunciationSummary::before { transform: rotate(90deg); }
+.popover .pronunciationSummary small { margin-left: auto; padding: 3px 8px; color: #3b5797; background: #e2eaff; border: 1px solid #ccd8f5; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.pronunciationBody { padding-top: 6px; }
+.pronunciationBody .sectionTitle { gap: 10px; margin-bottom: 6px; }
+.pronunciationBody .sectionTitle p { margin: 0; }
+.pronunciationSection .editor { margin-top: 10px; padding: 12px; }
+.pronunciationFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.pronunciationFields .field { min-width: 0; margin: 0; font-size: 12px; }
+.pronunciationFields input { padding: 9px; font-size: 14px; }
+.pronunciationList { margin: 8px 0 0; }
+.pronunciationList li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 7px 0; }
+.pronunciationText { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+.pronunciationText > * { min-width: 0; overflow-wrap: anywhere; }
+.pronunciationText small { display: inline; font-size: 12px; }
+.pronunciationList .actions { flex-wrap: nowrap; gap: 4px; }
+.preview p { overflow-wrap: anywhere; }
+.original { color: #778196; text-decoration: line-through; }
+.error { color: #a52b36; }
+.footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.footer button { min-height: 40px; padding: 8px; color: var(--app-blue); background: transparent; border: 0; }

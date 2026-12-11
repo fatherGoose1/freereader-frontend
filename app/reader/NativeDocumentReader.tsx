@@ -7,7 +7,7 @@ import type Contents from "epubjs/types/contents";
 import type Section from "epubjs/types/section";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import type { LibraryBook } from "./types";
-import { indexNativeText, matchNativeBlocks, nativeRange, nativeWordRange, pdfPageForBlock, pdfWordRange, type NativeTextIndex } from "./nativeText";
+import { indexNativeText, matchNativeBlocks, nativeRange, nativeWordRange, pdfPageForBlock, pdfWordRange, pdfSourceRanges, type NativeTextIndex } from "./nativeText";
 import type { SpokenWord } from "./spokenWord";
 import { OPEN_DYSLEXIC_SCALE } from "./readingFont";
 import { READING_BACKGROUNDS } from "./readingAppearance";
@@ -470,6 +470,7 @@ function PdfPage({ pdf, book, pageNumber, width, height, fitHeight, textSize, sp
   const [wordRects, setWordRects] = useState<typeof rects>([]);
   const ranges = useRef(new Map<number, Range[]>());
   const textIndex = useRef<NativeTextIndex | null>(null);
+  const sourceDivs = useRef<HTMLElement[]>([]);
   const active = pdfPageForBlock(book.blocks, book.position.blockIndex) === pageNumber;
 
   useEffect(() => {
@@ -507,11 +508,15 @@ function PdfPage({ pdf, book, pageNumber, width, height, fitHeight, textSize, sp
       textLayer = new pdfjs.TextLayer({ textContentSource: content, container: layer.current, viewport: view });
       await Promise.all([renderTask.promise, textLayer.render()]);
       if (cancelled) return;
-      for (const index of book.pdfExcludedItems?.[String(pageNumber)] ?? []) {
+      sourceDivs.current = textLayer.textDivs;
+      for (const index of (book.pdfNarrationRevision ?? 0) >= 2 ? [] : book.pdfExcludedItems?.[String(pageNumber)] ?? []) {
         textLayer.textDivs[index]?.setAttribute("data-freereader-omit", "true");
       }
       textIndex.current = indexNativeText(layer.current, true);
       ranges.current = matchNativeBlocks(textIndex.current, book.blocks.filter((block) => pdfPageForBlock(book.blocks, block.index) === pageNumber));
+      for (const block of book.blocks.filter((block) => block.page === pageNumber && block.pdfSourceSpans)) {
+        ranges.current.set(block.index, pdfSourceRanges(block, sourceDivs.current));
+      }
       setRendered((value) => value + 1);
     };
     void render().catch((error) => { if (!cancelled && error?.name !== "RenderingCancelledException") onError(); });
@@ -532,10 +537,12 @@ function PdfPage({ pdf, book, pageNumber, width, height, fitHeight, textSize, sp
   }, [book.position.blockIndex, rendered]);
   useEffect(() => {
     if (!active || !spokenWord || !textIndex.current || !pageElement.current) { setWordRects([]); return; }
+    const block = book.blocks[book.position.blockIndex];
     const range = pdfWordRange(textIndex.current, book.blocks.filter((block) => pdfPageForBlock(book.blocks, block.index) === pageNumber), book.position.blockIndex, spokenWord);
+    const wordRanges = block?.pdfSourceSpans ? pdfSourceRanges(block, sourceDivs.current, spokenWord) : range ? [range] : [];
     const origin = pageElement.current.getBoundingClientRect();
-    setWordRects(range ? [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0)
-      .map((rect) => ({ left: rect.left - origin.left, top: rect.top - origin.top, width: rect.width, height: rect.height })) : []);
+    setWordRects(wordRanges.flatMap((range) => [...range.getClientRects()]).filter((rect) => rect.width > 0 && rect.height > 0)
+      .map((rect) => ({ left: rect.left - origin.left, top: rect.top - origin.top, width: rect.width, height: rect.height })));
   }, [book.position.blockIndex, spokenWord?.start, rendered, active]);
 
   return <div className={styles.pdfPage} ref={pageElement}>

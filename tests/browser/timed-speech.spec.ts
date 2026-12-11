@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { loadEnvConfig } from "@next/env";
 import JSZip from "jszip";
+import { spokenWords } from "../../app/reader/spokenWord";
 
 loadEnvConfig(process.cwd());
 
@@ -43,6 +44,71 @@ async function importPassages(page: Page) {
   const expand = page.getByRole("button", { name: "Expand reading tools" });
   if (await expand.isVisible()) await expand.click();
 }
+
+test("Kokoro native citation cues highlight both Purves passages, including cached replay", async ({ page }) => {
+  await prepareReader(page, "af_heart", "gold_yearly");
+  await page.route("**/api/v1/freereader/**", (route) => route.fulfill({ status: 503, json: { error: "test_sync_disabled" } }));
+  const passages = [
+    "faithful in ministry (John 10:7–9). Christological specificity is required to take us beyond either pragmatic or ecclesial practice models of pastoral work, to clarify the nature of pastoral work.",
+    "The position for which I argue is this: first, Jesus Christ is himself both God’s saving Word of address to humankind, the human response of hearing and receiving that Word and acting in perfectand obedience toward God (see John 5:17–47; 10:30;",
+  ];
+  const generated: string[] = [];
+  await page.route("**/api/tts", async (route) => {
+    const body = route.request().postDataJSON() as { texts: string[]; voice: string; word_timings?: boolean; engine?: string };
+    expect(body.voice).toBe("af_heart");
+    expect(body.word_timings).toBe(true);
+    expect(body.engine).not.toBe("paradee_lite");
+    const archive = new JSZip();
+    body.texts.forEach((text, index) => {
+      generated.push(text);
+      archive.file(`${index}.m4a`, wav());
+      const words = spokenWords(text);
+      archive.file(`${index}.json`, JSON.stringify(words.map((_, n) => [n, n * 20 / words.length, (n + 1) * 20 / words.length])));
+    });
+    await route.fulfill({ contentType: "application/zip", body: await archive.generateAsync({ type: "nodebuffer" }),
+      headers: { "X-Audio-Durations": body.texts.map(() => "20").join(","), "X-TTS-Model": "kokoro-82m" } });
+  });
+  await page.goto("/reader/audiobooks");
+  await expect(page.getByText("Loading your library…")).toHaveCount(0);
+  await page.getByRole("button", { name: /Insert Text/ }).click();
+  await page.getByLabel("Title (optional)").fill("Purves citation regression");
+  await page.getByLabel("Text", { exact: true }).fill(passages.join(" "));
+  await page.getByRole("button", { name: "Add to Library", exact: true }).click();
+  await expect(page.locator('article [data-block-index="0"]')).toHaveText(passages[0]);
+  await expect(page.locator('article [data-block-index="1"]')).toHaveText(passages[1]);
+  const player = page.getByRole("button", { name: "Expand player controls" });
+  if (await player.isVisible()) await player.click();
+  await page.getByRole("button", { name: "Listen", exact: true }).last().click();
+  const audio = page.locator("audio");
+  await expect.poll(() => audio.evaluate((audio: HTMLAudioElement) => !audio.paused)).toBe(true);
+  const checkWords = async (text: string, targets: string[]) => {
+    await audio.evaluate((audio: HTMLAudioElement) => { audio.playbackRate = .1; });
+    const words = spokenWords(text);
+    for (const target of targets) {
+      const index = words.findIndex((word) => text.slice(word.start, word.start + word.length).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "") === target);
+      expect(index).toBeGreaterThanOrEqual(0);
+      await audio.evaluate((audio: HTMLAudioElement, time) => { audio.currentTime = time; }, (index + .3) * 20 / words.length);
+      await expect.poll(() => page.evaluate(() => Array.from(CSS.highlights.get("freereader-spoken-word") ?? [], (range) => range.toString())[0] ?? "")).toBe(target);
+    }
+  };
+  await checkWords(generated[0], ["faithful", "10:7", "9", "Christological", "work"]);
+  await audio.evaluate((audio: HTMLAudioElement) => { audio.playbackRate = 1; audio.currentTime = 19.95; });
+  await expect(page.locator('article [aria-current="true"]')).toHaveText(passages[1]);
+  await expect.poll(() => audio.evaluate((audio: HTMLAudioElement) => !audio.paused)).toBe(true);
+  await checkWords(generated[1], ["The", "this", "humankind", "5:17", "47", "10:30"]);
+  await audio.evaluate((audio: HTMLAudioElement) => { audio.currentTime = 2; });
+  await page.getByRole("button", { name: "Pause", exact: true }).last().click();
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page.getByRole("button", { name: /^txt Purves citation regression/ }).click();
+  const expand = page.getByRole("button", { name: "Expand player controls" });
+  if (await expand.isVisible()) await expand.click();
+  await page.getByRole("button", { name: "Listen", exact: true }).last().click();
+  // WebKit can report `paused === false` before its metadata handler restores
+  // the saved cursor. Wait for that restore before seeking to individual cues.
+  await expect.poll(() => audio.evaluate((audio: HTMLAudioElement) => !audio.paused && audio.readyState >= 2 && audio.currentTime >= 1.9)).toBe(true);
+  await checkWords(generated[1], ["John", "5:17", "10:30"]);
+  expect(generated).toHaveLength(2);
+});
 
 for (const engine of ["paradee", "kokoro", "supertonic", "phonon"] as const) {
   test(`${engine} automatically highlights unsolicited single and batched timing sidecars`, async ({ page }) => {

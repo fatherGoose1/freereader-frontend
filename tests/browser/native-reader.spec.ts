@@ -1,6 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
 import JSZip from "jszip";
 import { spokenWords } from "../../app/reader/spokenWord";
+import { loadEnvConfig } from "@next/env";
+
+loadEnvConfig(process.cwd());
 
 const opening = "Once there were four children whose names were Peter, Susan, Edmund and Lucy. ";
 
@@ -587,7 +590,20 @@ test("e-reader word highlighting never changes line wrapping", async ({ page }, 
 });
 
 test("PDF shows a stronger word overlay only while speaking", async ({ page }) => {
+  // Audio now requires a signed-in account; request the timed Gold route in this fixture.
+  const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  test.skip(!supabase, "Supabase frontend URL is needed for browser auth simulation");
+  const user = { id: "33333333-3333-4333-8333-333333333333", email: "pdf-highlights@example.com", aud: "authenticated", role: "authenticated",
+    app_metadata: { provider: "google", providers: ["google"] }, user_metadata: {}, created_at: new Date().toISOString() };
+  await page.route("**/auth/v1/user", (route) => route.fulfill({ status: 200, json: user }));
+  await page.route("**/api/reader-usage**", (route) => route.fulfill({ status: 200, json: { plan: "gold_yearly" } }));
+  await page.route("**/api/v1/freereader/**", (route) => route.fulfill({ status: 503, json: { error: "test_sync_disabled" } }));
+  await page.addInitScript(({ user, key }) => {
+    localStorage.setItem(key, JSON.stringify({ access_token: "pdf-highlight-test-token", refresh_token: "test-refresh", token_type: "bearer", expires_in: 3600,
+      expires_at: Math.floor(Date.now() / 1000) + 3600, user }));
+  }, { user, key: `sb-${new URL(supabase!).hostname.split(".")[0]}-auth-token` });
   await setup(page);
+  await expect(page.getByRole("button", { name: "Account settings" })).toBeVisible();
   await page.locator('input[type="file"]').first().setInputFiles({ name: "Original PDF.pdf", mimeType: "application/pdf", buffer: pdf() });
   await openControls(page);
   await page.getByRole("button", { name: "Listen", exact: true }).click();

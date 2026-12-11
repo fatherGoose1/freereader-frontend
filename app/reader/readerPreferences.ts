@@ -2,6 +2,7 @@ import { SPEECH_LANGUAGES, voicesForLanguage, type SpeechLanguage } from "./spee
 import { isCatalogVoice, isLightVoice, isPhononVoice, type NarratorVoice } from "./voices";
 import type { LibraryBook } from "./types";
 import { READING_BACKGROUNDS, type ReadingBackground } from "./readingAppearance";
+import { parsePronunciations, type Pronunciation } from "./readingOptions";
 
 export const ACCOUNT_PREFERENCES_FIELD = "freereader_reader_preferences";
 const STORAGE_PREFIX = "freereader-reader-preferences:v1:";
@@ -21,6 +22,7 @@ export type ReaderPreferences = {
   lineSpacing: number | null;
   wordSpacing: number;
   readingBackground: ReadingBackground;
+  pronunciations?: Pronunciation[];
 };
 
 export const DEFAULT_READER_PREFERENCES: ReaderPreferences = {
@@ -53,6 +55,7 @@ export function parseReaderPreferences(value: unknown): ReaderPreferences | null
   }
   return {
     version: 1, updatedAt: record.updatedAt, defaultVoices,
+    pronunciations: parsePronunciations(record.pronunciations),
     speakingSpeed: typeof record.speakingSpeed === "number" && Number.isFinite(record.speakingSpeed)
       ? Math.round(Math.max(0.5, Math.min(3, record.speakingSpeed)) * 10) / 10 : 1,
     highlightSpokenWords: typeof record.highlightSpokenWords === "boolean" ? record.highlightSpokenWords : true,

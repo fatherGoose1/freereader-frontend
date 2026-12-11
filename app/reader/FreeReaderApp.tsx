@@ -65,6 +65,8 @@ import { libraryTimeRemaining } from "./libraryReadingTime";
 import { prepareCoverArt } from "./coverArt";
 import { matchWordTimings, wordAtTime, type SpokenWord, type TimedSpokenWord, type WordTiming } from "./spokenWord";
 import ContinuousReader from "./ContinuousReader";
+import ReadingSettingsPopover from "./ReadingSettingsPopover";
+import { prepareReading, nextReadingBlock, readingOptions, readingWordTimings, readingTextFingerprint, type ReadingOptions, type TextExclusion, type ReadingPassage } from "./readingOptions";
 import { readingColors, READING_BACKGROUNDS, type ReadingBackground } from "./readingAppearance";
 import { ACCOUNT_PREFERENCES_FIELD, DEFAULT_READER_PREFERENCES, parseReaderPreferences,
   preferredVoiceForBook, readReaderPreferences, saveReaderPreferences, withWordHighlighting, wordHighlightingEnabled, type ReaderPreferences } from "./readerPreferences";
@@ -72,7 +74,7 @@ import { ACCOUNT_PREFERENCES_FIELD, DEFAULT_READER_PREFERENCES, parseReaderPrefe
 const NativeDocumentReader = dynamic(() => import("./NativeDocumentReader"), { ssr: false });
 type ReadingView = "native" | "ereader";
 
-type Panel = "voice" | "voicePicker" | "clone" | "font" | "url" | "gutenberg" | "freeBooks" | "folder" | "deleteFolder" | "add" | "paste" | null;
+type Panel = "voice" | "voicePicker" | "clone" | "font" | "readingSettings" | "url" | "gutenberg" | "freeBooks" | "folder" | "deleteFolder" | "add" | "paste" | null;
 // Backend English synthesis is batched: several short passages share one round trip.
 const BATCH_MAX_BLOCKS = 2;
 const BATCH_MAX_CHARS = 1200;
@@ -131,8 +133,8 @@ function languageForBook(book: LibraryBook): SpeechLanguage {
   return detectSpeechLanguage(sample) ?? "en";
 }
 
-function wordCount(book: LibraryBook): number {
-  return book.blocks.reduce((total, block) => total + block.text.split(/\s+/).length, 0);
+function wordCount(book: LibraryBook, passages: Pick<ReadingPassage, "text">[] = prepareReading(book)): number {
+  return passages.reduce((total, passage) => total + (passage.text ? passage.text.split(/\s+/).length : 0), 0);
 }
 
 function formatBytes(bytes: number): string {
@@ -162,11 +164,12 @@ function GutenbergCover({ book, preview = false }: { book: GutenbergBook; previe
   return <img className={preview ? styles.previewCover : undefined} src={book.coverUrl} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />;
 }
 
-function readingProgress(book: LibraryBook, fractionWithinBlock = 0): number {
-  const total = wordCount(book);
+function readingProgress(book: LibraryBook, fractionWithinBlock = 0, passages: Pick<ReadingPassage, "text">[] = prepareReading(book)): number {
+  const total = wordCount(book, passages);
   if (!total) return 0;
   const completed = book.blocks.reduce((sum, block) => {
-    const words = block.text.split(/\s+/).length;
+    const text = passages[block.index]?.text ?? "";
+    const words = text ? text.split(/\s+/).length : 0;
     if (block.index < book.position.blockIndex) return sum + words;
     if (block.index === book.position.blockIndex) return sum + words * fractionWithinBlock;
     return sum;
@@ -331,7 +334,8 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     return () => { cancelled = true; };
   }, [selected?.id]);
   const [panel, setPanel] = useState<Panel>(null);
-  const settingsOpen = panel === "voice" || panel === "voicePicker" || panel === "clone" || panel === "font";
+  const [readingSelection, setReadingSelection] = useState<TextExclusion | null>(null);
+  const settingsOpen = panel === "voice" || panel === "voicePicker" || panel === "clone" || panel === "font" || panel === "readingSettings";
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [libraryLoaded, setLibraryLoaded] = useState(false);
@@ -503,7 +507,8 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
         const previous = preferencesRef.current;
         saveReaderPreferences(remote, ownerId);
         applyPreferences(remote);
-        if (previous.speakingSpeed !== remote.speakingSpeed || selectedRef.current
+        if (JSON.stringify(previous.pronunciations) !== JSON.stringify(remote.pronunciations)) invalidateReadingAudio();
+        else if (previous.speakingSpeed !== remote.speakingSpeed || selectedRef.current
           && preferredVoiceForBook(selectedRef.current, previous, languageForBook(selectedRef.current))
             !== preferredVoiceForBook(selectedRef.current, remote, languageForBook(selectedRef.current))) {
           continueAfterSettingsChange();
@@ -809,7 +814,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   // The server catalog is shared with iOS; fetch it whenever the voice picker
   // opens so a voice created on another device appears here automatically.
   useEffect(() => {
-    if ((panel !== "voice" && panel !== "voicePicker") || !session || managed) { setPhononCatalog(null); return; }
+    if ((panel !== "voice" && panel !== "voicePicker" && panel !== "readingSettings") || !session || managed) { setPhononCatalog(null); return; }
     let active = true;
     void currentSessionAccessToken().then((token) => token ? listPhononVoices(token) : null)
       .then((catalog) => { if (active) setPhononCatalog(catalog); })
@@ -818,7 +823,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   }, [panel, session?.user.id, managed]);
 
   useEffect(() => {
-    if ((panel !== "voice" && panel !== "voicePicker") || narrationLanguage !== "en") return;
+    if ((panel !== "voice" && panel !== "voicePicker" && panel !== "readingSettings") || narrationLanguage !== "en") return;
     let active = true;
     setGoldCatalogError(false);
     void listPhononCatalog().then((catalog) => { if (active) setGoldCatalog(catalog); })
@@ -1102,7 +1107,8 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     const dialog = upgradeOpen || redeemOpen ? document.querySelector<HTMLElement>(`.${styles.goldModal}`)
       : document.querySelector<HTMLElement>(`.${styles.modal}, .${styles.voicePopover}`);
     if (!dialog) return;
-    const controls = () => Array.from(dialog.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]'));
+    const controls = () => Array.from(dialog.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]'))
+      .filter((element) => element.getClientRects().length > 0);
     if (!dialog.contains(document.activeElement)) controls()[0]?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !busy && !coverBusy && !redeemBusy) {
@@ -1117,6 +1123,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
       }
+      if (event.key === "Tab" && !dialog.contains(document.activeElement)) { event.preventDefault(); controls()[0]?.focus(); }
     };
     document.addEventListener("keydown", onKeyDown);
     return () => { document.removeEventListener("keydown", onKeyDown); if (previous?.isConnected) previous.focus(); };
@@ -1417,7 +1424,64 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     };
   }
 
-  function audioCacheKey(book: LibraryBook, index: number, route: NarrationRoute): string {
+  function readingPassages(book: LibraryBook) {
+    return prepareReading(book, managed ? [] : preferencesRef.current.pronunciations, languageForBook(book));
+  }
+
+  function invalidateReadingAudio() {
+    const book = selectedRef.current;
+    const resume = wantsPlayback.current;
+    resetPlayback();
+    cancelNarration();
+    pendingAudio.current.clear();
+    audioPrimed.current = false;
+    if (!book) return;
+    const updated = positionBook(book, book.position.blockIndex, 0);
+    updateBook(updated);
+    if (resume) {
+      resumeAfterSettings.current = { bookId: updated.id, index: updated.position.blockIndex, offset: 0 };
+      setSettingsRevision((revision) => revision + 1);
+    }
+  }
+
+  function openReadingSettings() {
+    const current = currentAudio();
+    if (current) updateBook(positionBook(current.book, current.source.index, current.audio.currentTime));
+    pausePlayback();
+    cancelNarration();
+    pendingAudio.current.clear();
+    setPanel("readingSettings");
+  }
+
+  async function saveReadingSettings(options: ReadingOptions) {
+    const book = selectedRef.current;
+    if (!book) return;
+    const now = new Date().toISOString();
+    const updated = { ...book, readingOptions: options, updatedAt: now,
+      position: { ...book.position, offsetSeconds: 0, updatedAt: now } };
+    await saveBook(updated);
+    resetPlayback(); cancelNarration(); pendingAudio.current.clear(); audioPrimed.current = false;
+    selectedRef.current = updated; setSelected(updated);
+    setBooks((current) => current.map((item) => item.id === updated.id ? updated : item));
+    libraryChanged();
+    setReadingSelection(null);
+    setMessage("Reading Settings saved. Your next playback will use these settings.");
+  }
+
+  function captureReadingSelection() {
+    if (managed) return;
+    const selection = window.getSelection();
+    const value = selection?.toString().trim();
+    const book = selectedRef.current;
+    if (!selection || !value || !book) { setReadingSelection(null); return; }
+    const element = selection.anchorNode?.nodeType === 1 ? selection.anchorNode as Element : selection.anchorNode?.parentElement;
+    const index = Number(element?.closest("[data-block-index]")?.getAttribute("data-block-index") ?? -1);
+    const block = book.blocks[index] ?? book.blocks.find((block) => block.page === book.blocks[book.position.blockIndex]?.page && block.text.includes(value));
+    const start = block?.text.indexOf(value) ?? -1;
+    setReadingSelection(block && start >= 0 ? { blockIndex: block.index, start, length: value.length } : null);
+  }
+
+  async function audioCacheKey(book: LibraryBook, index: number, route: NarrationRoute, readingText = readingPassages(book)[index].text): Promise<string> {
     const language = languageForBook(book);
     const quality = route.model.startsWith("supertonic") ? `${steps}-` : "";
     const chunkRevision = book.chunkingRevision ? `-chunks${book.chunkingRevision}` : "";
@@ -1426,7 +1490,8 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     const wordRevision = language === "en" && route.model.startsWith("kokoro") ? "-words1" : "";
     const qualityTier = "-96k-v2";
     const model = `${TEXT_PIPELINE_REVISION}${chunkRevision}${pdfRevision}${wordRevision}-${route.model}-${language}-${route.voice}-${quality}${speechRate}${qualityTier}`;
-    return `${book.id}/${model}/${index}.${route.provider === "Server" ? "m4a" : "wav"}`;
+    // Exact speech text keeps cached audio/timings coherent with cleanup and pronunciation edits.
+    return `${book.id}/${model}/reading2-${await readingTextFingerprint(readingText)}/${index}.${route.provider === "Server" ? "m4a" : "wav"}`;
   }
 
   async function ensureAudio(book: LibraryBook, index: number, isCurrent: () => boolean): Promise<PreparedAudio> {
@@ -1451,6 +1516,8 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     };
     checkRequest();
     const language = languageForBook(book);
+    const passages = readingPassages(book);
+    const text = passages[index].text;
     const freeTier = planReady && !isEnhancedPlan(plan);
     // Free English uses the light voices; free non-English uses the free
     // Supertonic voices (served by the multilingual worker). Gold keeps the
@@ -1461,7 +1528,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
         : voiceForLanguage(voice, language);
     const route = await narrationRoute(selectedVoice, language, freeLite);
     checkRequest();
-    const key = audioCacheKey(book, index, route);
+    const key = await audioCacheKey(book, index, route, text);
     const cached = await getAudio(key);
     checkRequest();
     if (cached) {
@@ -1502,11 +1569,13 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       let characters = 0;
       for (let cursor = index; cursor < book.blocks.length && batch.length < maxBlocks; cursor += 1) {
         const candidate = book.blocks[cursor];
-        if (batch.length && characters + candidate.text.length > BATCH_MAX_CHARS) break;
-        const cursorKey = cursor === index ? key : audioCacheKey(book, cursor, route);
+        const readingText = passages[cursor].text;
+        if (!readingText) continue;
+        if (batch.length && characters + readingText.length > BATCH_MAX_CHARS) break;
+        const cursorKey = cursor === index ? key : await audioCacheKey(book, cursor, route, readingText);
         if (cursor !== index && pendingAudio.current.has(cursorKey)) break;
-        batch.push({ index: cursor, key: cursorKey, text: candidate.text, isHeading: candidate.isHeading });
-        characters += candidate.text.length;
+        batch.push({ index: cursor, key: cursorKey, text: readingText, isHeading: candidate.isHeading });
+        characters += readingText.length;
       }
       const master = synthesizeBatch(
         batch.map((item) => item.text),
@@ -1519,7 +1588,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
         return Promise.all(batch.map(async (item, position) => {
           const part = parts[position];
           // A failed remote request may have completed with a local variant. Cache its real route.
-          const partKey = audioCacheKey(book, item.index, actualRoute);
+          const partKey = await audioCacheKey(book, item.index, actualRoute, item.text);
           if (part.wordTimings) await saveWordTimings(partKey, part.wordTimings);
           await saveAudio(partKey, part.blob);
           return { blob: part.blob, provider: part.provider, model: actualRoute.model, cached: false,
@@ -1537,11 +1606,11 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       return pendingAudio.current.get(key)!.promise;
     }
 
-    const promise = synthesize(block.text, selectedVoice, steps, onStatus, block.isHeading, speechRate, language,
+    const promise = synthesize(text, selectedVoice, steps, onStatus, block.isHeading, speechRate, language,
       () => request.isCurrent(), "audiobook", undefined, enhanced, freeLite).then(async ({ blob, duration, provider, generationStartedAt, wordTimings, route: actualRoute }) => {
       if (session) void fetchUsage(session.access_token).then(setUsage).catch(() => {});
       // A failed Kokoro request may have completed with Supertonic. Cache its real variant.
-      const partKey = audioCacheKey(book, index, actualRoute);
+      const partKey = await audioCacheKey(book, index, actualRoute, text);
       if (wordTimings) await saveWordTimings(partKey, wordTimings);
       await saveAudio(partKey, blob);
       // Keep timing attached to this chunk so background generation cannot overwrite it.
@@ -1560,6 +1629,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     let bufferedSeconds = 0;
     for (let index = fromIndex; index < Math.min(book.blocks.length, fromIndex + 4); index += 1) {
       if (!isCurrent()) return;
+      if (!managed && !readingPassages(book)[index].text) continue;
       try {
         const { blob, duration } = await ensureAudio(book, index, isCurrent);
         if (!isCurrent()) return;
@@ -1623,6 +1693,13 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   async function playBlock(book: LibraryBook, index: number, offset = 0, offsetFromEnd = false) {
     const audio = audioRef.current;
     if (!audio || !book.blocks[index]) return;
+    const requestedIndex = index;
+    if (!managed) {
+      const next = nextReadingBlock(readingPassages(book), index, offsetFromEnd ? -1 : 1);
+      if (next === undefined) { resetPlayback(); setMessage("No more readable passages with these reading settings. Adjust your skipped text to hear more."); return; }
+      index = next;
+      if (index !== requestedIndex) offset = 0;
+    }
     const requestedAt = performance.now();
     resetPlayback();
     const epoch = playbackEpoch.current;
@@ -1639,7 +1716,8 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       audioUrl.current = URL.createObjectURL(blob);
       const spokenText = normalizeForSpeech(book.blocks[index].text, book.blocks[index].isHeading, languageForBook(book));
       const source: ActiveAudio = { bookId: book.id, index, url: audioUrl.current,
-        words: matchWordTimings(book.blocks[index].text, spokenText, info.wordTimings) };
+        words: managed ? matchWordTimings(book.blocks[index].text, spokenText, info.wordTimings)
+          : readingWordTimings(readingPassages(book)[index], book.blocks[index].isHeading, languageForBook(book), info.wordTimings) };
       activeAudio.current = source;
       audio.onloadedmetadata = () => {
         if (activeAudio.current !== source || !currentAudio() || audio.readyState < 1) return;
@@ -1768,11 +1846,13 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   function seekOverall(progress: number) {
     const selected = selectedRef.current;
     if (!selected) return;
-    const target = Math.max(0, Math.min(1, progress)) * wordCount(selected);
+    const passages = managed ? selected.blocks.map((block) => ({ text: block.text })) : readingPassages(selected);
+    const target = Math.max(0, Math.min(1, progress)) * passages.reduce((total, passage) => total + (passage.text ? passage.text.split(/\s+/).length : 0), 0);
     let wordsBefore = 0;
     const targetBlock = selected.blocks.find((item) => {
-      const words = item.text.split(/\s+/).length;
-      if (wordsBefore + words >= target) return true;
+      const text = passages[item.index]?.text ?? "";
+      const words = text ? text.split(/\s+/).length : 0;
+      if (words && wordsBefore + words >= target) return true;
       wordsBefore += words;
       return false;
     }) ?? selected.blocks.at(-1);
@@ -1831,10 +1911,11 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     const current = currentAudio();
     // Browsers can deliver an old ended event after a seek or source replacement.
     if (!current || !wantsPlayback.current || !current.audio.ended) return;
-    const next = current.source.index + 1;
-    if (next < current.book.blocks.length) await playBlock(current.book, next);
+    const next = managed ? current.source.index + 1 : nextReadingBlock(readingPassages(current.book), current.source.index + 1);
+    if (next !== undefined && next < current.book.blocks.length) await playBlock(current.book, next);
     else {
       pausePlayback();
+      setAudioProgress(1);
       setMessage("You reached the end of this book.");
     }
   }
@@ -2083,7 +2164,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   if (selected) {
     const block = selected.blocks[selected.position.blockIndex];
     const chapter = selected.chapters[block?.chapterIndex] ?? selected.chapters[0];
-    const bookProgress = readingProgress(selected, audioProgress);
+    const bookProgress = readingProgress(selected, audioProgress, managed ? selected.blocks : readingPassages(selected));
     const isModelDownload = message.startsWith("Downloading voice model");
     const modelDownloadSize = isModelDownload ? message.match(/\(([^)]+ MB)\)$/)?.[1] : undefined;
     const supportsNative = selected.format === "epub" || selected.format === "pdf";
@@ -2145,6 +2226,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
             ))}
           </aside>
           <article className={`${styles.readingPane} ${styles.nativePane} ${floatingPdfControls ? styles.pdfPane : ""}`}
+            onPointerUp={captureReadingSelection} onKeyUp={captureReadingSelection}
             style={!showNative ? { backgroundColor: READING_BACKGROUNDS[preferences.readingBackground].background } : undefined}>
             <button type="button" className={styles.mobileToolsToggle} aria-label={mobileToolsExpanded ? "Collapse reading tools" : "Expand reading tools"} aria-expanded={mobileToolsExpanded} aria-controls="reader-reading-tools" onClick={() => setMobileToolsExpanded((expanded) => !expanded)}><ReaderIcon name={mobileToolsExpanded ? "close" : "more"} /></button>
             <div id="reader-reading-tools" className={styles.readingToolbar}>
@@ -2156,6 +2238,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
                 <div className={styles.readerSettingsActions} role="group" aria-label="Reading settings">
                   <button type="button" className={styles.readerSettingsButton} aria-label="Font" title="Font settings" aria-expanded={panel === "font"} onClick={() => setPanel(panel ? null : "font")}><span aria-hidden="true">Aa</span></button>
                   <button type="button" className={styles.readerSettingsButton} aria-label="Voice" title="Audio settings" aria-expanded={panel === "voice" || panel === "voicePicker"} onClick={() => setPanel(panel ? null : "voice")}><ReaderIcon name="headphones" /></button>
+                  {!managed && <button type="button" className={styles.readerSettingsButton} aria-label="Reading Settings" title="Reading Settings" aria-expanded={panel === "readingSettings"} onClick={openReadingSettings}><ReaderIcon name="settings" /></button>}
                   <button ref={fullScreenTrigger} type="button" className={styles.readerSettingsButton} aria-label="Full screen" title="Full screen" onClick={() => setFullScreenReading(true)}><ReaderIcon name="expand" /></button>
                 </div>
                 <div className={styles.textSizing} role="group" aria-label={showNative && selected.format === "pdf" ? "PDF zoom" : "Text size"}><button aria-label={showNative && selected.format === "pdf" ? "Zoom out" : "Decrease text size"} disabled={textSize <= 16} onClick={() => changePreferences((current) => ({ ...current, textSize: Math.max(16, current.textSize - 2) }))}>A−</button><button aria-label={showNative && selected.format === "pdf" ? "Zoom in" : "Increase text size"} disabled={textSize >= 28} onClick={() => changePreferences((current) => ({ ...current, textSize: Math.min(28, current.textSize + 2) }))}>A+</button></div>
@@ -2165,6 +2248,18 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
                 </div>}
               </div>
             </div>
+            {!managed && readingSelection && <div className={styles.readingSelectionActions}>
+              <button type="button" onPointerDown={(event) => event.preventDefault()} onClick={() => {
+                const book = selectedRef.current;
+                if (!book) return;
+                const options = readingOptions(book);
+                if (options.exclusions.length >= 200) { setMessage("You can save up to 200 text exclusions per document."); return; }
+                pausePlayback();
+                void saveReadingSettings({ ...options, exclusions: [...options.exclusions, readingSelection] })
+                  .catch(() => setMessage("The selected text could not be skipped. Please try again."));
+              }}>Skip selected text during playback</button>
+              <button type="button" onClick={() => setReadingSelection(null)}>Cancel</button>
+            </div>}
             {showNative ? originalSource
               ? <NativeDocumentReader key={selected.id} book={selected} source={originalSource} textSize={textSize} openDyslexic={openDyslexic} appearance={preferences} spokenWord={activeWord} onNavigate={goToBlock} />
               : <div className={styles.nativeNotice}>
@@ -2218,9 +2313,9 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
           </div>
           {message && <p className={styles.statusLine} role="status">{message}</p>}
         </div>
-        {panel === "voice" && <div className={styles.settingsBackdrop} onMouseDown={() => setPanel(null)}>
+        {panel === "voice" && <div className={styles.settingsBackdrop} onMouseDown={(event) => { event.preventDefault(); setPanel(null); }}>
           <div className={styles.voicePopover} role="dialog" aria-modal="true" aria-label="Audio settings" onMouseDown={(event) => event.stopPropagation()}>
-            <div className={styles.settingsTitle}><strong>Audio settings</strong><button type="button" onClick={() => setPanel(null)}>Done</button></div>
+            <div className={styles.settingsTitle}><strong>Audio Settings</strong><button type="button" onClick={() => setPanel(null)}>Done</button></div>
             <label className={styles.settingsRow}><span>Language</span>
               <select value={narrationLanguage} onChange={(event) => changeNarrationLanguage(event.target.value as SpeechLanguage)}>
                 {SPEECH_LANGUAGES.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
@@ -2240,8 +2335,17 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
               <div className={styles.speakingRateBounds}><span>0.5×</span><span>3.0×</span></div>
             </div>
             <small>Speaking speed applies to newly generated passages and becomes your default.</small>
+            {!managed && <button type="button" className={styles.settingsVoiceTrigger} onClick={openReadingSettings}>Reading Settings &amp; pronunciations <span aria-hidden="true">›</span></button>}
           </div>
         </div>}
+        {panel === "readingSettings" && !managed && <ReadingSettingsPopover book={selected}
+          pronunciations={preferences.pronunciations ?? []} voice={narrationVoice}
+          language={narrationLanguage} speed={speechRate} enhanced={enhanced} free={freeEnglish} signedIn={!!session}
+          onSave={saveReadingSettings} onBeforePreview={() => { resetPlayback(); cancelNarration(); pendingAudio.current.clear(); }}
+          onPronunciations={(pronunciations) => {
+            changePreferences((current) => ({ ...current, pronunciations }));
+            invalidateReadingAudio();
+          }} onClose={() => setPanel(null)} />}
         {panel === "voicePicker" && <VoiceSelectionDialog language={narrationLanguage} selected={narrationVoice} gold={enhanced} suspended={upgradeOpen}
           session={session} clones={phononCatalog} catalog={goldCatalog} catalogError={goldCatalogError}
           onSelect={(selectedVoice) => { changeDefaultVoice(narrationLanguage, selectedVoice); setPanel("voice"); }}
@@ -2255,7 +2359,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
             if (preferencesRef.current.defaultVoices.en === removed || voice === removed) changeDefaultVoice("en", "af_heart");
           }} />}
         {panel === "font" && (
-          <div className={styles.settingsBackdrop} onMouseDown={() => setPanel(null)}>
+          <div className={styles.settingsBackdrop} onMouseDown={(event) => { event.preventDefault(); setPanel(null); }}>
           <div className={`${styles.voicePopover} ${styles.fontPopover}`} role="dialog" aria-modal="true" aria-label="Font settings" onMouseDown={(event) => event.stopPropagation()}>
             <div className={styles.settingsTitle}><strong>Font Settings</strong><button onClick={() => setPanel(null)}>Done</button></div>
             <label className={`${styles.settingsRow} ${styles.wordHighlightSetting}`}><span>Dyslexia-friendly font</span>
