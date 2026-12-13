@@ -10,7 +10,7 @@ type Mode = "sign-in" | "sign-up" | "confirm" | "forgot" | "recovery";
 
 export default function EmailAuthForm({ recovery = false, offer, initialEmail = "", initialMessage = "", initialMode = "sign-in", returnTo,
   onPasswordUpdated, onSignedIn }: {
-  recovery?: boolean; offer?: "gold1"; initialEmail?: string; initialMessage?: string; initialMode?: "sign-in" | "forgot";
+  recovery?: boolean; offer?: "christmas"; initialEmail?: string; initialMessage?: string; initialMode?: "sign-in" | "forgot";
   returnTo?: string; onPasswordUpdated?: () => Promise<void>; onSignedIn?: () => void;
 }) {
   const [mode, setMode] = useState<Mode>(recovery ? "recovery" : initialMode);

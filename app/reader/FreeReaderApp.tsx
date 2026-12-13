@@ -44,11 +44,12 @@ import ScanDialog from "./ScanDialog";
 import { deleteScan, downloadScanPdf } from "./scanClient";
 import { fetchUsage, linkInstallation, optInToGoldOffer } from "./usage";
 import { ENHANCED_FEATURES, ENHANCED_PLANS, ENHANCED_TIER_NAME, ENHANCED_TRIAL_DAYS, isEnhancedPlan, type EnhancedInterval } from "./enhanced";
-import { startCheckout, startGoldOfferCheckout, startSignupOfferCheckout, startMonthlyOfferCheckout } from "./billing";
+import { startCheckout, startGoldOfferCheckout, startSignupOfferCheckout, startChristmasOfferCheckout } from "./billing";
 import { GOLD_OFFER_RETURN_KEY } from "./goldOffer";
 import GoldDialog from "./GoldDialog";
-import MonthlyOfferBanner from "./MonthlyOfferBanner";
-import { MONTHLY_OFFER_END } from "./monthlyOffer";
+import ChristmasOfferBanner from "./ChristmasOfferBanner";
+import { christmasOfferLive } from "./christmasOffer";
+import { useChristmasOfferLive } from "./useChristmasOfferLive";
 import PhononDialog from "./PhononDialog";
 import VoiceSelectionDialog from "./VoiceSelectionDialog";
 import { listPhononCatalog, listPhononVoices, type PhononCatalog, type PhononCatalogVoice } from "./phonon";
@@ -344,15 +345,9 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   const session = recoveringPassword ? null : accountSession;
   const [authReady, setAuthReady] = useState(false);
   const [accountNoticeDismissed, setAccountNoticeDismissed] = useState(false);
-  const [monthlyOfferLive, setMonthlyOfferLive] = useState(true);
+  const christmasLive = useChristmasOfferLive();
   useEffect(() => {
     try { setAccountNoticeDismissed(localStorage.getItem("freereader-library-reminder-dismissed") === "true"); } catch { /* Storage may be restricted. */ }
-  }, []);
-  useEffect(() => {
-    const remaining = MONTHLY_OFFER_END - Date.now();
-    if (remaining <= 0) { setMonthlyOfferLive(false); return; }
-    const timer = window.setTimeout(() => setMonthlyOfferLive(false), remaining);
-    return () => window.clearTimeout(timer);
   }, []);
   const [localRevision, setLocalRevision] = useState(0);
   const [plan, setPlan] = useState<string>("free");
@@ -374,7 +369,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   const [usageOwner, setUsageOwner] = useState<string | null>(null);
   const [upgradeInterval, setUpgradeInterval] = useState<EnhancedInterval>("yearly");
   const [upgradeError, setUpgradeError] = useState("");
-  const [goldOfferActive, setGoldOfferActive] = useState<"gold50" | "gold25" | "gold1" | null>(null);
+  const [goldOfferActive, setGoldOfferActive] = useState<"gold50" | "gold25" | "christmas" | null>(null);
   const [goldOfferError, setGoldOfferError] = useState("");
   const [goldOfferAttempt, setGoldOfferAttempt] = useState(0);
   const goldOfferStarted = useRef(false);
@@ -636,18 +631,22 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       sessionStorage.removeItem(GOLD_OFFER_RETURN_KEY);
     } catch { /* Storage may be unavailable. */ }
     const offer = returning === "true" ? "gold50" : returning || new URL(window.location.href).searchParams.get("offer");
-    if (offer === "gold1" && Date.now() >= MONTHLY_OFFER_END) {
+    if (offer === "gold1") {
       setMessage("The $1 first-month offer has ended.");
       return;
     }
-    if (!managed && (offer === "gold50" || offer === "gold25" || offer === "gold1")) setGoldOfferActive(offer);
+    if (offer === "christmas" && !christmasOfferLive(Date.now())) {
+      setMessage("The Christmas trial offer has ended.");
+      return;
+    }
+    if (!managed && (offer === "gold50" || offer === "gold25" || offer === "christmas")) setGoldOfferActive(offer);
   }, [managed, suppressPromotions]);
 
   useEffect(() => {
     if (!goldOfferActive || !authReady || managed || suppressPromotions || goldOfferStarted.current) return;
     goldOfferStarted.current = true;
     if (!session) {
-      if (goldOfferActive === "gold25" || goldOfferActive === "gold1") {
+      if (goldOfferActive === "gold25" || goldOfferActive === "christmas") {
         // The signup may have used email/password, Google or Apple. Let the
         // reader choose the original identity instead of forcing Google OAuth.
         goldOfferStarted.current = false;
@@ -672,18 +671,19 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       });
       return;
     }
-    void (goldOfferActive === "gold1" ? startMonthlyOfferCheckout :
+    void (goldOfferActive === "christmas" ? startChristmasOfferCheckout :
       goldOfferActive === "gold25" ? startSignupOfferCheckout : startGoldOfferCheckout)(session.access_token)
       .then((url) => window.location.assign(url))
       .catch((error) => setGoldOfferError(error instanceof Error && error.message === "gold_offer_expired"
-        ? "This $1 offer has ended."
+        ? "This offer has ended."
         : error instanceof Error && error.message === "gold_offer_ineligible"
-          ? goldOfferActive === "gold1" ? "This $1 offer is for accounts that have never had a subscription or trial."
+          ? goldOfferActive === "christmas" ? "The Christmas trial is only for first-time Gold subscribers."
             : "This offer is available only to opted-in accounts that have never had Gold."
-          : "We couldn't open your discounted checkout. Please try again."));
+          : "We couldn't open checkout. Please try again."));
   }, [goldOfferActive, goldOfferAttempt, authReady, managed, session?.access_token, suppressPromotions]);
 
   function leaveGoldOffer() {
+    goldOfferStarted.current = false;
     try { sessionStorage.removeItem(GOLD_OFFER_RETURN_KEY); } catch { /* Storage may be unavailable. */ }
     const url = new URL(window.location.href);
     url.searchParams.delete("offer");
@@ -925,6 +925,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
 
   function closeLogin() {
     setLoginOpen(false);
+    if (goldOfferActive === "christmas") leaveGoldOffer();
   }
 
   async function beginGoogleSignIn() {
@@ -936,19 +937,19 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     }
     setLoginError("");
     try {
-      if (goldOfferActive === "gold25" || goldOfferActive === "gold1") sessionStorage.setItem(GOLD_OFFER_RETURN_KEY, goldOfferActive);
+      if (goldOfferActive === "gold25" || goldOfferActive === "christmas") sessionStorage.setItem(GOLD_OFFER_RETURN_KEY, goldOfferActive);
       if (redeemCode) rememberPendingLicense(redeemCode);
-      else if (goldOfferActive !== "gold25" && goldOfferActive !== "gold1") sessionStorage.setItem(GOLD_OFFER_PENDING_KEY, String(Date.now()));
+      else if (goldOfferActive !== "gold25" && goldOfferActive !== "christmas") sessionStorage.setItem(GOLD_OFFER_PENDING_KEY, String(Date.now()));
     } catch {
       setLoginError("Browser storage is unavailable. Please enable it to complete sign-in.");
       return;
     }
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: `${window.location.origin}/reader/audiobooks${goldOfferActive === "gold1" ? "?offer=gold1" : ""}` },
+      options: { redirectTo: `${window.location.origin}/reader/audiobooks${goldOfferActive === "christmas" ? "?offer=christmas" : ""}` },
     });
     if (error) {
-      if (goldOfferActive === "gold25" || goldOfferActive === "gold1") try { sessionStorage.removeItem(GOLD_OFFER_RETURN_KEY); } catch { /* Storage may be unavailable. */ }
+      if (goldOfferActive === "gold25" || goldOfferActive === "christmas") try { sessionStorage.removeItem(GOLD_OFFER_RETURN_KEY); } catch { /* Storage may be unavailable. */ }
       try { sessionStorage.removeItem(GOLD_OFFER_PENDING_KEY); } catch { /* Storage may be unavailable. */ }
       setLoginError("Google sign-in didn't start. Try again.");
       setMessage("Google sign-in didn't start. Try again.");
@@ -968,14 +969,18 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     }
   }
 
-  const monthlyOfferBanner = !managed && !initialBook && monthlyOfferLive && !goldOfferActive && !redeemCode && planReady &&
-    (!session || (usageOwner === session.user.id && !enhanced)) &&
-    <MonthlyOfferBanner onClaim={() => window.location.assign("/reader/audiobooks?offer=gold1")} />;
-  const accountNotice = showUpgradePrompts && !monthlyOfferLive && !initialBook && !accountNoticeDismissed && (
+  const christmasEligible = christmasLive && !managed && !suppressPromotions && !goldOfferActive && !redeemCode && authReady && planReady &&
+    (!session || (usageOwner === session.user.id && plan === "free" && usage?.christmas_trial_eligible === true));
+  function claimChristmasTrial() {
+    setUpgradeOpen(false);
+    setGoldOfferActive("christmas");
+  }
+  const christmasBanner = christmasEligible && !initialBook && <ChristmasOfferBanner onClaim={claimChristmasTrial} />;
+  const accountNotice = showUpgradePrompts && !christmasEligible && !initialBook && !accountNoticeDismissed && (
     <section className={styles.accountNotice} aria-label={`Upgrade to ${ENHANCED_TIER_NAME}`}>
       <div>
         <div className={styles.accountNoticeHeading}><ReaderIcon name="crown" /><strong>Get {ENHANCED_TIER_NAME}</strong></div>
-        <p>Try it free for {ENHANCED_TRIAL_DAYS} days with the yearly plan, then it renews automatically.</p>
+        {usage?.christmas_trial_eligible !== false && <p>Try it free for {ENHANCED_TRIAL_DAYS} days with the yearly plan, then it renews automatically.</p>}
         <ul className={styles.accountNoticeFeatures}>
           {ENHANCED_FEATURES.map((feature) => (
             <li key={feature.title}>
@@ -1004,7 +1009,9 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       <ReaderIcon name="crown" /><span>Upgrade</span>
     </button>
   );
-  const upgradeDialog = !recoveringPassword && upgradeOpen && <GoldDialog session={session} initialInterval={upgradeInterval} initialError={upgradeError} onClose={() => { setUpgradeOpen(false); setUpgradeError(""); }} />;
+  const upgradeDialog = !recoveringPassword && upgradeOpen && <GoldDialog session={session} initialInterval={upgradeInterval} initialError={upgradeError}
+    onChristmasTrial={christmasEligible ? claimChristmasTrial : undefined} showTrial={usage?.christmas_trial_eligible !== false}
+    onClose={() => { setUpgradeOpen(false); setUpgradeError(""); }} />;
   const redeemDialog = redeemOpen && session && <div className={styles.modalBackdrop} onMouseDown={() => !redeemBusy && setRedeemOpen(false)}>
     <form className={`${styles.modal} ${styles.goldModal}`} role="dialog" aria-modal="true" aria-label="Redeem a code"
       onMouseDown={(event) => event.stopPropagation()} onSubmit={(event) => {
@@ -1025,10 +1032,11 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       </div>
     </form>
   </div>;
-  const goldOfferDialog = !suppressPromotions && goldOfferActive && <div className={styles.modalBackdrop}>
-    <div className={`${styles.modal} ${styles.goldModal}`} role="dialog" aria-modal="true" aria-label={goldOfferActive === "gold1" ? "Your $1 first month of Gold" : `Your ${goldOfferActive === "gold25" ? "25" : "50"}% off Gold offer`}>
-      <h2>{goldOfferActive === "gold1" ? "Gold for $1 your first month" : `${goldOfferActive === "gold25" ? "25" : "50"}% off FreeReader Gold`}</h2>
-      <p>{goldOfferActive === "gold1" ? "The first month is $1. Your subscription begins at checkout and renews at the regular monthly rate." : "Your subscription starts when you complete Stripe checkout and renews at the discounted rate."}</p>
+  const christmasClaim = goldOfferActive === "christmas";
+  const goldOfferDialog = !suppressPromotions && goldOfferActive && (!christmasClaim || session) && <div className={styles.modalBackdrop}>
+    <div className={`${styles.modal} ${styles.goldModal}`} role="dialog" aria-modal="true" aria-label={christmasClaim ? "Your Christmas trial" : `Your ${goldOfferActive === "gold25" ? "25" : "50"}% off Gold offer`}>
+      <h2>{christmasClaim ? "1 month of FreeReader Gold free" : `${goldOfferActive === "gold25" ? "25" : "50"}% off FreeReader Gold`}</h2>
+      <p>{christmasClaim ? "Your trial starts at checkout. The yearly plan renews automatically at $39/year unless you cancel." : "Your subscription starts when you complete Stripe checkout and renews at the discounted rate."}</p>
       {goldOfferError ? <>
         <p role="alert">{goldOfferError}</p>
         <button className={styles.primaryAction} type="button" onClick={() => {
@@ -1036,20 +1044,20 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
           setGoldOfferError("");
           setGoldOfferAttempt((attempt) => attempt + 1);
         }}>Try again</button>
-      </> : <p role="status">{session ? "Opening your discounted checkout…" : goldOfferActive === "gold25" || goldOfferActive === "gold1" ? "Sign in with your FreeReader account to claim this offer." : "Signing you in…"}</p>}
+      </> : <p role="status">{session ? "Opening checkout…" : goldOfferActive === "gold25" ? "Sign in with your FreeReader account to claim this offer." : "Signing you in…"}</p>}
       <button className={styles.goldOfferDismiss} type="button" onClick={leaveGoldOffer}>Back to library</button>
     </div>
   </div>;
   const loginDialog = !recoveringPassword && loginOpen && !session && <div className={styles.modalBackdrop} onMouseDown={closeLogin}>
     <div className={`${styles.modal} ${styles.goldModal}`} role="dialog" aria-modal="true" aria-label="Sign in to generate audio" onMouseDown={(event) => event.stopPropagation()}>
       <button className={styles.goldClose} type="button" aria-label="Close" onClick={closeLogin}><ReaderIcon name="close" /></button>
-      <h2>{redeemCode ? "Sign in to redeem your code" : "Sign in to listen"}</h2>
-      <p>Sign in to generate up to 1 hour of audio each day.</p>
+      <h2>{christmasClaim ? "Sign in for your Christmas trial" : redeemCode ? "Sign in to redeem your code" : "Sign in to listen"}</h2>
+      <p>{christmasClaim ? "First-time Gold subscribers get 1 month free on the yearly plan, then $39/year unless canceled." : "Sign in to generate up to 1 hour of audio each day."}</p>
       {loginError && <p role="alert">{loginError}</p>}
       <button type="button" className={styles.primaryAction} onClick={() => void beginGoogleSignIn()}>Continue with Google</button>
       {goldOfferActive === "gold25" && <button type="button" onClick={() => void beginAppleOfferSignIn()}>Continue with Apple</button>}
       <div className={styles.emailAuthDivider}>or use email</div>
-      <EmailAuthForm offer={goldOfferActive === "gold1" ? "gold1" : undefined} />
+      <EmailAuthForm offer={christmasClaim ? "christmas" : undefined} />
     </div>
   </div>;
 
@@ -2210,7 +2218,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
             {accountButton}
           </div>
         </div>
-        {monthlyOfferBanner}
+        {christmasBanner}
         {accountNotice}
         <div className={`${styles.readerGrid} ${styles.nativeGrid}`} inert={settingsOpen}>
           <aside className={styles.chapterRail}>
@@ -2462,7 +2470,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
           }} />
         </div>
       </header>
-      {monthlyOfferBanner}
+      {christmasBanner}
       {accountNotice}
       <div className={styles.libraryLayout} inert={!!panel || !!organizingBook || scanOpen}>
         <section className={styles.shelf}>

@@ -7,6 +7,7 @@ const API_BASE = (process.env.NEXT_PUBLIC_KOKO_BACKEND_URL
 export interface UsageSummary {
   plan: "free" | "pro" | "premium" | EnhancedPlanId;
   gold_offer_opted_in?: boolean;
+  christmas_trial_eligible?: boolean;
   billing_source?: "stripe" | "apple" | "license";
   administrator_account?: boolean;
   period: string;

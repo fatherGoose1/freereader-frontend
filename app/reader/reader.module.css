@@ -82,26 +82,35 @@
 .accountNoticeActions button { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .accountNoticeActions svg { width: 17px; height: 17px; }
 .accountNotice .accountNoticeDismiss:hover { background: #fae8bf; }
-.monthlyOfferBanner { display: flex; align-items: center; justify-content: space-between; gap: 32px; width: min(900px, calc(100% - 32px)); margin: 16px auto 0; padding: 20px 22px; color: #202633; background: linear-gradient(110deg, #fffaf0, #ffe5ad); border: 1px solid #d4a746; border-radius: 14px; box-shadow: 0 5px 22px #9e782035, inset 0 1px #fffefa; }
+.monthlyOfferBanner { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: min(900px, calc(100% - 32px)); margin: 16px auto 0; padding: 18px 22px; color: #fff; background: radial-gradient(circle at 80% 15%, #ffffff38 1px, transparent 2px) 0 0 / 52px 49px, radial-gradient(circle at 20% 50%, #fff4 1px, transparent 1.5px) 0 0 / 73px 63px, linear-gradient(115deg, #103d32, #176049); border: 1px solid #124537; border-radius: 14px; box-shadow: 0 5px 22px #103d3226, inset 0 0 0 3px #ffde9526; }
+.monthlyOfferBanner .kicker { color: #ffe1a0; }
 .monthlyOfferCopy { min-width: 0; }
-.monthlyOfferBanner .monthlyOfferHeadline { margin: 0; color: #202633; font-size: clamp(21px, 2.1vw, 25px); font-weight: 800; line-height: 1.35; letter-spacing: -.035em; }
+.monthlyOfferBanner .monthlyOfferHeadline { margin: 0; color: #fff; font-size: clamp(21px, 2.1vw, 25px); font-weight: 800; line-height: 1.35; letter-spacing: -.035em; }
 .monthlyOfferGold { position: relative; display: inline-block; }
-.monthlyOfferGoldTrigger { display: inline; padding: 0; color: #9b6411; background: linear-gradient(105deg, #765014, #bc8721 55%, #7b510d); background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; border: 0; border-bottom: 2px dotted #b5872a; border-radius: 0; font: inherit; font-weight: 850; letter-spacing: inherit; cursor: help; text-shadow: 0 2px 12px #c58e2340; transition: filter .2s, border-color .2s; }
-.monthlyOfferGoldTrigger:hover, .monthlyOfferGoldTrigger:focus-visible { filter: brightness(1.18); border-bottom-color: #5d400c; }
+.monthlyOfferGoldTrigger { display: inline; padding: 0; color: #ffda84; background: transparent; border: 0; border-bottom: 2px dotted currentColor; border-radius: 0; font: inherit; font-weight: 850; letter-spacing: inherit; cursor: help; }
+.monthlyOfferGoldTrigger:hover, .monthlyOfferGoldTrigger:focus-visible { color: #fff2c9; }
 .monthlyOfferTooltip { position: absolute; z-index: 40; top: calc(100% + 10px); left: 0; display: block; width: min(270px, calc(100vw - 48px)); padding: 14px 16px; color: #f8edcf; background: #34260f; border: 1px solid #c89a43; border-radius: 11px; box-shadow: 0 12px 30px #2f220b50; font-size: 13px; font-weight: 400; letter-spacing: normal; line-height: 1.4; opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(-5px); transition: opacity .15s, transform .15s, visibility .15s; }
 .monthlyOfferGold:hover .monthlyOfferTooltip, .monthlyOfferGold:focus-within .monthlyOfferTooltip, .monthlyOfferGold[data-open="true"] .monthlyOfferTooltip { opacity: 1; visibility: visible; pointer-events: auto; transform: translateY(0); }
 .monthlyOfferTooltipTitle { display: block; margin-bottom: 9px; color: #ffe1a0; font-weight: 750; }
 .monthlyOfferFeatureList { display: grid; gap: 6px; }
 .monthlyOfferFeatureList > span { display: flex; align-items: baseline; gap: 8px; }
 .monthlyOfferFeatureList > span > span { color: #e4bb68; }
+:global(.christmas-strip) .monthlyOfferTooltip { z-index: 51; }
+@media (max-width: 800px) {
+  :global(.christmas-strip) .monthlyOfferGold { position: static; }
+  :global(.christmas-strip) .monthlyOfferTooltip { left: 50%; translate: -50% 0; }
+}
 .monthlyOfferActions { display: flex; align-items: center; gap: 14px; flex: none; }
-.monthlyOfferTimer { min-width: 185px; color: #4c3512; font-size: 18px; font-variant-numeric: tabular-nums; font-weight: 800; white-space: nowrap; }
-.monthlyOfferActions button { min-height: 44px; padding: 9px 15px; color: #fff; background: #513609; border: 1px solid #513609; border-radius: 9px; font-weight: 700; white-space: nowrap; }
-.monthlyOfferActions button:hover { background: #74501b; }
+.monthlyOfferTimer { color: #fff5d8; font-size: 16px; font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
+.monthlyOfferActions button { min-height: 44px; padding: 9px 15px; color: #fff; background: #b5243e; border: 1px solid #ffc0ba; border-radius: 9px; font-weight: 700; white-space: nowrap; }
+.monthlyOfferActions button:hover { background: #941b32; }
+@media (max-width: 800px) {
+  .monthlyOfferBanner { padding: 12px 14px; gap: 10px; }
+  .monthlyOfferActions { flex-direction: column; gap: 6px; }
+}
 .upgradeFab { position: fixed; z-index: 30; right: 20px; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 56px); display: flex; align-items: center; gap: 7px; min-height: 48px; padding: 0 14px; color: #35250a; background: #e9bc56; border: 1px solid #ad7b20; border-radius: 24px; box-shadow: 0 0 0 2px #fff4cd, 0 8px 28px #8c661c66; font-size: 13px; font-weight: 700; }
 .upgradeFab:hover { background: #f4d17f; }
 .upgradeFab svg { width: 20px; height: 20px; }
-.readingShell .upgradeFab { bottom: 216px; }
 .accountMenu { position: relative; flex: none; }
 .accountCircle { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; color: #536584; background: #fff; border: 1px solid #dce3ef; border-radius: 50%; }
 .accountCircle:hover { background: #f2f5fb; }
@@ -299,6 +308,10 @@
 .mobileToolsToggle, .mobileSupportActions, .mobilePlayerBar { display: none; }
 .playerDetails { display: contents; }
 .readingShell .player { position: relative; bottom: auto; left: auto; flex: none; margin: 0 auto 16px; transform: none; }
+@media (width > 800px) {
+  /* Keep the player centered with room for the floating Upgrade and Support buttons. */
+  :global(.reader-app-route) .readingShell .player { max-width: calc(100% - 300px); }
+}
 .modelProgress { position: fixed; z-index: 24; right: 20px; bottom: 220px; width: min(400px, calc(100% - 40px)); padding: 18px; background: #fff; border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 10px 40px #24365c1c; }
 .modelProgress div { display: flex; justify-content: space-between; gap: 16px; font-size: 12px; }
 .modelProgress progress { width: 100%; margin: 10px 0; accent-color: var(--app-blue); }
@@ -528,7 +541,9 @@
 }
 @media (max-width: 560px) {
   .monthlyOfferBanner { flex-direction: column; align-items: stretch; }
-  .monthlyOfferActions { justify-content: space-between; flex-wrap: wrap; }
+  .monthlyOfferActions { flex-direction: row; justify-content: space-between; flex-wrap: wrap; }
+  .monthlyOfferTimer { font-size: 13px; }
+  .monthlyOfferActions button { padding: 8px 10px; font-size: 13px; }
   .accountNotice { flex-direction: column; align-items: stretch; gap: 12px; padding: 16px; }
   .accountNoticeHeading { padding-right: 28px; }
   .accountNoticeHeading strong { font-size: 18px; }

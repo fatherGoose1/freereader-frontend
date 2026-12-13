@@ -17,8 +17,9 @@ import {
 import ReaderIcon from "./ReaderIcon";
 import styles from "./reader.module.css";
 
-export default function GoldDialog({ session, onClose, initialInterval = "yearly", initialError = "" }: {
+export default function GoldDialog({ session, onClose, initialInterval = "yearly", initialError = "", onChristmasTrial, showTrial = true }: {
   session: Session | null; onClose: () => void; initialInterval?: EnhancedInterval; initialError?: string;
+  onChristmasTrial?: () => void; showTrial?: boolean;
 }) {
   const [interval, setInterval] = useState<EnhancedInterval>(initialInterval);
   const [busy, setBusy] = useState(false);
@@ -27,7 +28,7 @@ export default function GoldDialog({ session, onClose, initialInterval = "yearly
   const [prices, setPrices] = useState<Partial<Record<EnhancedInterval, PlanPrice>>>({});
   const [priceErrors, setPriceErrors] = useState<Partial<Record<EnhancedInterval, boolean>>>({});
   const price = prices[interval];
-  const trial = interval === "yearly";
+  const trialLabel = onChristmasTrial ? "1-month free trial" : `${ENHANCED_TRIAL_DAYS}-day free trial`;
 
   useEffect(() => {
     let timer = 0;
@@ -62,6 +63,7 @@ export default function GoldDialog({ session, onClose, initialInterval = "yearly
 
   async function subscribe() {
     if (!price) return;
+    if (interval === "yearly" && onChristmasTrial) return onChristmasTrial();
     setBusy(true);
     setError("");
     try {
@@ -117,20 +119,20 @@ export default function GoldDialog({ session, onClose, initialInterval = "yearly
         </ul>
 
         <div className={styles.goldToggle} role="group" aria-label="Billing interval">
-          <button type="button" aria-pressed={interval === "yearly"} onClick={() => setInterval("yearly")}>Yearly <small>{ENHANCED_TRIAL_DAYS}-day free trial</small></button>
+          <button type="button" aria-pressed={interval === "yearly"} onClick={() => setInterval("yearly")}>Yearly {showTrial && <small>{trialLabel}</small>}</button>
           <button type="button" aria-pressed={interval === "monthly"} onClick={() => setInterval("monthly")}>Monthly</button>
         </div>
 
         <div className={styles.goldPrice}>
           <strong>{price ? enhancedPerMonthLabel(price.amount_cents, interval) : "—"}</strong>
-          <span>{price ? (trial ? `per month, billed ${enhancedTotalLabel(price.amount_cents)} yearly` : "per month, billed monthly") : "Loading price…"}</span>
+          <span>{price ? (interval === "yearly" ? `per month, billed ${enhancedTotalLabel(price.amount_cents)} yearly` : "per month, billed monthly") : "Loading price…"}</span>
         </div>
 
         {error && <p className={styles.goldError} role="alert">{error}</p>}
         {priceErrors[interval] && <p className={styles.goldError} role="alert">Pricing is unavailable. Please try again later.</p>}
 
         <button className={`${styles.primaryAction} ${styles.goldCta}`} type="button" disabled={busy || !price} onClick={() => void subscribe()}>
-          {busy ? "Opening checkout…" : trial ? `Start ${ENHANCED_TRIAL_DAYS}-day free trial` : `Get ${ENHANCED_TIER_NAME}`}
+          {busy ? "Opening checkout…" : interval === "yearly" && showTrial ? `Start ${trialLabel}` : `Get ${ENHANCED_TIER_NAME}`}
         </button>
       </div>
     </div>

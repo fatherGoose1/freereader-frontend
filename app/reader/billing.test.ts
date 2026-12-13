@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fetchPlanPrice, manageSubscription, startCheckout, startGoldOfferCheckout, startSignupOfferCheckout, startMonthlyOfferCheckout } from "./billing";
+import { fetchPlanPrice, manageSubscription, startCheckout, startGoldOfferCheckout, startSignupOfferCheckout, startChristmasOfferCheckout } from "./billing";
 
 test("Gold yearly checkout reads the configured Stripe price", async (t) => {
   const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ amount_cents: 3900, currency: "usd", interval: "year" }));
@@ -58,10 +58,11 @@ test("the three-day offer opens its own 25% checkout after authentication", asyn
   assert.equal(fetch.mock.calls[0].arguments[1]?.body, undefined);
 });
 
-test("the $1 monthly offer uses its own authenticated checkout without accepting a client coupon", async (t) => {
-  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ url: "https://checkout.stripe.com/c/pay/gold1" }));
-  assert.equal(await startMonthlyOfferCheckout("offer-token"), "https://checkout.stripe.com/c/pay/gold1");
-  assert.ok(String(fetch.mock.calls[0].arguments[0]).endsWith("/billing/monthly-offer-checkout"));
+test("Christmas trials cannot fall back to a paid checkout after the deadline", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ error: "offer_expired" }, { status: 410 }));
+  await assert.rejects(startChristmasOfferCheckout("offer-token"), /gold_offer_expired/);
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.ok(String(fetch.mock.calls[0].arguments[0]).endsWith("/billing/christmas-offer-checkout"));
   assert.equal(new Headers(fetch.mock.calls[0].arguments[1]?.headers).get("Authorization"), "Bearer offer-token");
   assert.equal(fetch.mock.calls[0].arguments[1]?.body, undefined);
 });

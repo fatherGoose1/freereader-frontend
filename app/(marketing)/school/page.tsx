@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import SchoolContactForm from "./SchoolContactForm";
 import styles from "./school.module.css";
 
 export const metadata: Metadata = {
   title: "FreeReader for Schools",
-  description: "FreeReader EDU helps students with dyslexia, ADHD, and other reading challenges listen and follow along with school reading assignments. $3 per student per year.",
+  description: "FreeReader EDU helps students with dyslexia, ADHD, and other reading challenges listen and follow along with school reading assignments. $10 per student per year.",
   alternates: { canonical: "/school" },
 };
 
 const benefits = [
-  { title: "$3 per student per year", detail: "We charge to cover costs, no more." },
-  { title: "No license management needed", detail: "Unlimited teachers, no license management needed." },
+  { title: "$10 per student per year", detail: "Pricing to support students while fitting in most budgets." },
+  { title: "Easy setup", detail: "Share a redemption link with each student. Teachers are included at no extra cost." },
   { title: "Support along the way", detail: "We'll help you get set up and support you along the way." },
 ];
 
@@ -33,12 +34,21 @@ export default function SchoolPage() {
               ))}
             </ul>
           </div>
-          <aside className={styles.contact} aria-labelledby="school-contact-heading">
-            <h2 id="school-contact-heading">Bring FreeReader to your school.</h2>
-            <p>Tell us a little about your school or district and we&apos;ll help you get started.</p>
-            <SchoolContactForm />
-            <p className={styles.direct}>Prefer to communicate via email? <a href="mailto:parker@freereaderforschools.com?subject=FreeReader%20for%20Schools">Email our team</a></p>
-          </aside>
+          <div>
+            <section className={styles.purchase} aria-labelledby="school-purchase-heading">
+              <div>
+                <h2 id="school-purchase-heading">$10 per student per year</h2>
+                <p>Sign in or create an account to set up your admin portal, choose how many licenses you need, and pay online.</p>
+              </div>
+              <Link href="/reader/admin?signup=1">Buy student licenses <span aria-hidden="true">→</span></Link>
+            </section>
+            <aside className={styles.contact} aria-labelledby="school-contact-heading">
+              <h2 id="school-contact-heading">Need help getting started?</h2>
+              <p>Tell us a little about your school or district and we&apos;ll help you get started.</p>
+              <SchoolContactForm />
+              <p className={styles.direct}>Prefer to communicate via email? <a href="mailto:parker@freereaderforschools.com?subject=FreeReader%20for%20Schools">Email our team</a></p>
+            </aside>
+          </div>
         </div>
       </section>
     </main>

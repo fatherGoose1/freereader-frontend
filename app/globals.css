@@ -42,6 +42,15 @@ button, textarea, input, select { font: inherit; }
 }
 
 /* Site chrome */
+.christmas-strip { position: relative; display: flex; align-items: center; justify-content: center; gap: 18px; padding: 8px 20px; background: linear-gradient(110deg, #103d32, #176049); color: #fff; font-size: 14px; line-height: 1.4; }
+.christmas-strip strong, .christmas-strip a { color: #ffdf97; font-weight: 750; }
+.christmas-strip [role="timer"] { color: #fff5d8; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.christmas-strip a { white-space: nowrap; text-underline-offset: 3px; }
+.christmas-strip a:hover { color: white; }
+@media (max-width: 800px) {
+  .christmas-strip { flex-wrap: wrap; gap: 4px 16px; padding: 8px 14px; font-size: 12px; text-align: center; }
+  .christmas-strip > span:first-child { flex-basis: 100%; }
+}
 .site-header {
   position: sticky;
   z-index: 50;

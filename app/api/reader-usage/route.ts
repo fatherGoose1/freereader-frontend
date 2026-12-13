@@ -11,7 +11,7 @@ export async function GET(request: Request) {
   if (authorization.length > 4103) return NextResponse.json({ error: "invalid_authorization" }, { status: 400 });
   const backend = (process.env.KOKO_BACKEND_URL ?? "https://koko-backend-production-c887.up.railway.app").replace(/\/$/, "");
   try {
-    const response = await fetch(`${backend}/api/v1/freereader/usage?installation_id=${installation}`, {
+    const response = await fetch(`${backend}/api/v1/freereader/usage?installation_id=${installation}&client=web`, {
       cache: "no-store", signal: AbortSignal.timeout(10_000),
       headers: authorization ? { Authorization: authorization } : {},
     });

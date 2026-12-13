@@ -1,9 +1,11 @@
 import Link from "next/link";
 import BrandMark from "../components/BrandMark";
+import ChristmasStrip from "../components/ChristmasStrip";
 
 export default function MarketingLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <>
+      <ChristmasStrip />
       <header className="site-header">
         <nav className="wrap" aria-label="Main navigation">
           <Link className="brand" href="/">
@@ -17,7 +19,6 @@ export default function MarketingLayout({ children }: Readonly<{ children: React
             <Link href="/support">Support</Link>
           </div>
           <div className="header-actions">
-            <Link className="author-cta" href="/authors/submissions">Publish a book</Link>
             <Link className="author-cta school-cta" href="/school">FreeReader for Schools</Link>
           </div>
         </nav>

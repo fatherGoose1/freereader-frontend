@@ -23,6 +23,7 @@ const nextConfig: NextConfig = {
   },
   async rewrites() {
     return [
+      { source: "/schools", destination: "/school" },
       {
         source: "/freereader",
         destination: "/reader",
