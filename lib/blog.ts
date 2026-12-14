@@ -69,6 +69,22 @@ function renderInline(text: string): string {
     .replace(/`([^`]+)`/g, "<code>$1</code>");
 }
 
+function parseTableRow(line: string): string[] {
+  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
+}
+
+function isTableSeparator(line: string): boolean {
+  const cells = parseTableRow(line);
+  return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+}
+
+function renderFigure(src: string, alt: string, caption: string | undefined, href?: string): string {
+  const img = `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" loading="lazy" />`;
+  const media = href ? `<a href="${escapeHtml(href)}">${img}</a>` : img;
+  const figcaption = caption ? `<figcaption>${renderInline(caption)}</figcaption>` : "";
+  return `<figure class="blog-figure">${media}${figcaption}</figure>`;
+}
+
 // Minimal, dependency-free renderer for the markdown subset used by blog posts.
 export function renderMarkdown(markdown: string): string {
   const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
@@ -89,11 +105,43 @@ export function renderMarkdown(markdown: string): string {
     }
   };
 
-  for (const line of lines) {
-    const trimmed = line.trim();
+  for (let index = 0; index < lines.length; index++) {
+    const trimmed = lines[index].trim();
     if (!trimmed) {
       flushParagraph();
       closeList();
+      continue;
+    }
+    if (/^(?:---+|___+|\*\*\*+)$/.test(trimmed)) {
+      flushParagraph();
+      closeList();
+      html.push("<hr />");
+      continue;
+    }
+    const linkedImage = trimmed.match(/^\[!\[([^\]]*)\]\(((?:https?:\/\/|\/)[^)\s]*)(?:\s+"([^"]*)")?\)\]\(((?:https?:\/\/|\/)[^\s)]*)\)$/);
+    const image = trimmed.match(/^!\[([^\]]*)\]\(((?:https?:\/\/|\/)[^)\s]*)(?:\s+"([^"]*)")?\)$/);
+    if (linkedImage || image) {
+      flushParagraph();
+      closeList();
+      const match = linkedImage ?? image!;
+      html.push(renderFigure(match[2], match[1], match[3], linkedImage ? match[4] : undefined));
+      continue;
+    }
+    if (trimmed.includes("|") && index + 1 < lines.length && isTableSeparator(lines[index + 1])) {
+      flushParagraph();
+      closeList();
+      const header = parseTableRow(trimmed);
+      index += 1;
+      const rows: string[][] = [];
+      while (index + 1 < lines.length && lines[index + 1].trim() && lines[index + 1].includes("|")) {
+        rows.push(parseTableRow(lines[index + 1]));
+        index += 1;
+      }
+      const headHtml = header.map((cell) => `<th scope="col">${renderInline(cell)}</th>`).join("");
+      const bodyHtml = rows
+        .map((row) => `<tr>${header.map((_, cellIndex) => `<td>${renderInline(row[cellIndex] ?? "")}</td>`).join("")}</tr>`)
+        .join("");
+      html.push(`<div class="blog-table-wrap"><table><thead><tr>${headHtml}</tr></thead><tbody>${bodyHtml}</tbody></table></div>`);
       continue;
     }
     const heading = trimmed.match(/^(#{1,6})\s+(.+?)\s*#*$/);

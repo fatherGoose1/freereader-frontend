@@ -96,6 +96,18 @@
 
 /* Article */
 .article { padding: 56px 0 8px; }
+.previewNotice {
+  max-width: 720px;
+  margin: 0 auto 28px;
+  padding: 12px 16px;
+  color: #7a4b00;
+  background: #fff6dc;
+  border: 1px solid #eed28b;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
 .breadcrumb {
   display: flex;
   align-items: center;
@@ -139,7 +151,7 @@
   line-height: 1.15;
   letter-spacing: -.03em;
 }
-.prose :global(h3) { margin: 36px 0 14px; font-size: 24px; }
+.prose :global(h3) { margin: 36px 0 14px; font-size: 25px; font-weight: 800; letter-spacing: -.025em; }
 .prose :global(ul), .prose :global(ol) { margin: 0 0 24px; padding-left: 24px; }
 .prose :global(li) { margin-bottom: 10px; }
 .prose :global(a) { color: var(--forest); text-underline-offset: 3px; }
@@ -156,6 +168,81 @@
   background: var(--cream);
   border-radius: 6px;
   font-size: .9em;
+}
+.prose :global(hr) {
+  margin: 44px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.prose :global(.blog-figure) {
+  margin: 32px 0;
+}
+.prose :global(.blog-figure a) {
+  display: block;
+  text-decoration: none;
+}
+.prose :global(.blog-figure img) {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow-sm);
+}
+.prose :global(.blog-figure a:hover img) {
+  box-shadow: var(--shadow-lg);
+}
+.prose :global(figcaption) {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+}
+.prose :global(.blog-table-wrap) {
+  margin: 0 0 28px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow-sm);
+}
+.prose :global(table) {
+  width: 100%;
+  min-width: 620px;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.prose :global(thead) {
+  background: var(--cream);
+}
+.prose :global(th),
+.prose :global(td) {
+  padding: 12px 14px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+.prose :global(th) {
+  color: var(--forest);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.prose :global(tbody tr:last-child td) {
+  border-bottom: 0;
+}
+.prose :global(td:first-child) {
+  color: var(--ink);
+  font-weight: 650;
+}
+.prose :global(td a) {
+  font-weight: inherit;
 }
 
 .articleFooter {

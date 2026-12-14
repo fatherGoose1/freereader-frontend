@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
+  <title id="title">The Best Text-to-Speech Apps in 2027</title>
+  <desc id="desc">Six TTS apps and their category awards: ElevenReader for voices, FreeReader for budget, NaturalReader for documents, Readwise Reader for research, Speechify for ecosystem, and Voice Dream Reader for accessibility.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#EEF2FF"/><stop offset="1" stop-color="#F6F7FB"/></linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <circle cx="1090" cy="70" r="230" fill="#365BD6" opacity=".08"/>
+  <circle cx="100" cy="620" r="260" fill="#5B21B6" opacity=".06"/>
+  <text x="70" y="176" font-family="Arial, sans-serif" font-size="72" font-weight="800" letter-spacing="-2" fill="#202633">The best TTS apps in 2027</text>
+  <rect x="70" y="278" width="332" height="110" rx="20" fill="#fff" stroke="#5B21B6" stroke-opacity=".2"/>
+    <rect x="70" y="278" width="12" height="110" rx="6" fill="#5B21B6"/>
+    <text x="104" y="324" font-family="Arial, sans-serif" font-size="25" font-weight="800" fill="#202633">ElevenReader</text>
+    <rect x="104" y="340" width="127" height="30" rx="15" fill="#F3EEFF"/>
+    <text x="118" y="360" font-family="Arial, sans-serif" font-size="15" font-weight="800" fill="#5B21B6">BEST VOICES</text><rect x="430" y="278" width="332" height="110" rx="20" fill="#fff" stroke="#365BD6" stroke-opacity=".2"/>
+    <rect x="430" y="278" width="12" height="110" rx="6" fill="#365BD6"/>
+    <text x="464" y="324" font-family="Arial, sans-serif" font-size="25" font-weight="800" fill="#202633">FreeReader</text>
+    <rect x="464" y="340" width="127" height="30" rx="15" fill="#E9EFFF"/>
+    <text x="478" y="360" font-family="Arial, sans-serif" font-size="15" font-weight="800" fill="#365BD6">BEST BUDGET</text><rect x="790" y="278" width="332" height="110" rx="20" fill="#fff" stroke="#0F766E" stroke-opacity=".2"/>
+    <rect x="790" y="278" width="12" height="110" rx="6" fill="#0F766E"/>
+    <text x="824" y="324" font-family="Arial, sans-serif" font-size="25" font-weight="800" fill="#202633">NaturalReader</text>
+    <rect x="824" y="340" width="154" height="30" rx="15" fill="#E6F5F2"/>
+    <text x="838" y="360" font-family="Arial, sans-serif" font-size="15" font-weight="800" fill="#0F766E">BEST DOCUMENTS</text><rect x="70" y="418" width="332" height="110" rx="20" fill="#fff" stroke="#B45309" stroke-opacity=".2"/>
+    <rect x="70" y="418" width="12" height="110" rx="6" fill="#B45309"/>
+    <text x="104" y="464" font-family="Arial, sans-serif" font-size="25" font-weight="800" fill="#202633">Readwise Reader</text>
+    <rect x="104" y="480" width="145" height="30" rx="15" fill="#FDF1E3"/>
+    <text x="118" y="500" font-family="Arial, sans-serif" font-size="15" font-weight="800" fill="#B45309">BEST RESEARCH</text><rect x="430" y="418" width="332" height="110" rx="20" fill="#fff" stroke="#BE123C" stroke-opacity=".2"/>
+    <rect x="430" y="418" width="12" height="110" rx="6" fill="#BE123C"/>
+    <text x="464" y="464" font-family="Arial, sans-serif" font-size="25" font-weight="800" fill="#202633">Speechify</text>
+    <rect x="464" y="480" width="154" height="30" rx="15" fill="#FCE8EE"/>
+    <text x="478" y="500" font-family="Arial, sans-serif" font-size="15" font-weight="800" fill="#BE123C">BEST ECOSYSTEM</text><rect x="790" y="418" width="332" height="110" rx="20" fill="#fff" stroke="#0E7490" stroke-opacity=".2"/>
+    <rect x="790" y="418" width="12" height="110" rx="6" fill="#0E7490"/>
+    <text x="824" y="464" font-family="Arial, sans-serif" font-size="25" font-weight="800" fill="#202633">Voice Dream Reader</text>
+    <rect x="824" y="480" width="190" height="30" rx="15" fill="#E6F4F8"/>
+    <text x="838" y="500" font-family="Arial, sans-serif" font-size="15" font-weight="800" fill="#0E7490">BEST ACCESSIBILITY</text>
+</svg>
