@@ -91,6 +91,75 @@ test("free-account sign-in has no email deal checkbox", async ({ page }) => {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(dialog.getByRole("checkbox")).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Continue with Google" })).toBeEnabled();
+  await expect(dialog.getByRole("button", { name: "Continue with Apple" })).toBeEnabled();
+});
+
+test("Apple sign-in starts Supabase OAuth and returns to the reader", async ({ page }) => {
+  const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!supabase) test.skip(true, "Supabase frontend URL is needed for browser auth simulation");
+  const origin = new URL(page.url()).origin;
+  await page.route("**/auth/v1/authorize?**", (route) => route.fulfill({ contentType: "text/html", body: "OAuth started" }));
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  const authorize = page.waitForRequest("**/auth/v1/authorize?**");
+  await page.getByRole("dialog", { name: "Sign in to generate audio" }).getByRole("button", { name: "Continue with Apple" }).click();
+  const url = new URL((await authorize).url());
+  expect(url.host).toBe(new URL(supabase!).host);
+  expect(url.searchParams.get("provider")).toBe("apple");
+  expect(url.searchParams.get("redirect_to")).toBe(`${origin}/reader/audiobooks`);
+});
+
+test("Apple sign-in returns to the extension connection with its pairing code", async ({ page }) => {
+  const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!supabase) test.skip(true, "Supabase frontend URL is needed for browser auth simulation");
+  const origin = new URL(page.url()).origin;
+  await page.goto("/reader/chrome-connect?pair=apple-pair");
+  await page.route("**/auth/v1/authorize?**", (route) => route.fulfill({ contentType: "text/html", body: "OAuth started" }));
+  const authorize = page.waitForRequest("**/auth/v1/authorize?**");
+  await page.getByRole("button", { name: "Continue with Apple" }).click();
+  const url = new URL((await authorize).url());
+  expect(url.searchParams.get("provider")).toBe("apple");
+  expect(url.searchParams.get("redirect_to")).toBe(`${origin}/reader/chrome-connect?pair=apple-pair`);
+});
+
+test("an existing Apple account with a private email uses its iOS identity for sync", async ({ page }) => {
+  const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!supabase) test.skip(true, "Supabase frontend URL is needed for browser auth simulation");
+  const user = { id: "77777777-7777-4777-8777-777777777777", email: "hidden@privaterelay.appleid.com", aud: "authenticated", role: "authenticated",
+    app_metadata: { provider: "apple", providers: ["apple"] }, user_metadata: {}, created_at: new Date(Date.now() - 86_400_000).toISOString() };
+  const session = { access_token: "ios-apple-token", refresh_token: "ios-apple-refresh", token_type: "bearer", expires_in: 3600,
+    expires_at: Math.floor(Date.now() / 1000) + 3600, user };
+  await page.route("**/auth/v1/user", (route) => route.fulfill({ status: 200, json: user }));
+  await page.route("**/api/reader-usage**", (route) => route.fulfill({ status: 200, json: { plan: "gold_yearly", billing_source: "apple" } }));
+  let synced = 0;
+  await page.route("**/api/v1/freereader/sync/manifest", (route) => {
+    expect(route.request().headers().authorization).toBe("Bearer ios-apple-token");
+    synced += 1;
+    return route.fulfill({ status: 200, json: { schemaVersion: 1, documentLimit: 100, maxDocumentBytes: 10485760,
+      documents: [], folders: [], progress: [] } });
+  });
+  const storageKey = `sb-${new URL(supabase!).hostname.split(".")[0]}-auth-token`;
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [storageKey, JSON.stringify(session)]);
+  await page.reload();
+  await expect.poll(() => synced).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Account settings" }).click();
+  await expect(page.locator('[class*="accountEmail"]')).toHaveText("Apple account");
+  await expect(page.getByText("hidden@privaterelay.appleid.com")).toHaveCount(0);
+});
+
+test("Apple sign-in preserves the selected Gold checkout interval", async ({ page }) => {
+  const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!supabase) test.skip(true, "Supabase frontend URL is needed for browser auth simulation");
+  await page.route("**/auth/v1/authorize?**", (route) => route.fulfill({ contentType: "text/html", body: "OAuth started" }));
+  await page.evaluate(() => sessionStorage.setItem("freereaderUpgradePlan", "gold_yearly"));
+  await page.reload();
+  const dialog = page.getByRole("dialog", { name: "Upgrade to FreeReader Gold" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: /Monthly/ }).click();
+  const authorize = page.waitForRequest("**/auth/v1/authorize?**");
+  await dialog.getByRole("button", { name: "Continue with Apple" }).click();
+  expect(new URL((await authorize).url()).searchParams.get("provider")).toBe("apple");
+  await page.goto("/reader/chrome-connect");
+  expect(await page.evaluate(() => sessionStorage.getItem("freereaderUpgradePlan"))).toBe("gold_monthly");
 });
 
 test("email signup stays signed out until the confirmation code is verified", async ({ page }) => {
@@ -259,7 +328,7 @@ test("a Supabase homepage redirect resumes the email offer in the reader", async
   await page.evaluate(() => sessionStorage.setItem("freereaderGold50Checkout", "true"));
   await page.route("**/auth/v1/authorize?**", (route) => route.fulfill({ contentType: "text/html", body: "OAuth started" }));
   const authorize = page.waitForRequest("**/auth/v1/authorize?**");
-  await page.goto("/");
+  await page.goto("/?error=access_denied");
   expect(new URL((await authorize).url()).searchParams.get("redirect_to")).toContain("/reader/audiobooks");
 });
 
@@ -596,10 +665,10 @@ test("free readers still see Gold prompts after email opt-in or a temporary usag
 
 test("an OAuth fallback to the homepage returns to the reader with the chosen billing interval", async ({ page }) => {
   await page.evaluate(() => sessionStorage.setItem("freereaderUpgradePlan", "gold_monthly"));
-  await page.goto("/");
+  await page.goto("/?error=access_denied");
   await page.waitForURL("**/reader/audiobooks");
   const dialog = page.getByRole("dialog", { name: "Upgrade to FreeReader Gold" });
-  await expect(dialog).toContainText("Google sign-in didn't finish");
+  await expect(dialog).toContainText("Sign-in didn't finish");
   await expect(dialog).toContainText("$5");
 });
 

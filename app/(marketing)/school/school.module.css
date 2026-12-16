@@ -1,19 +1,27 @@
 .page { background: #eef3fc; }
-.hero { position: relative; overflow: hidden; padding: 72px 0 88px; }
+.hero { position: relative; overflow: hidden; padding: 40px 0 48px; }
 .hero::before, .hero::after { position: absolute; border-radius: 50%; content: ""; pointer-events: none; }
 .hero::before { width: 720px; height: 720px; top: -340px; left: -280px; border: 1px solid #365bd61c; }
 .hero::after { width: 800px; height: 800px; right: -300px; bottom: -430px; background: #dce6fb9e; }
-.inner { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(390px, 500px); align-items: start; gap: clamp(48px, 6vw, 96px); }
-.copy { min-width: 0; padding-top: 32px; }
-.copy h1 { max-width: 640px; font-size: clamp(42px, 4.5vw, 64px); font-weight: 700; line-height: 1.05; letter-spacing: -.045em; }
-.lede { max-width: 610px; margin: 26px 0 0; color: #475a79; font-size: 19px; line-height: 1.55; }
-.benefits { display: grid; gap: 24px; max-width: 610px; margin: 40px 0 0; padding: 0; list-style: none; }
+.inner { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); grid-template-areas: "copy demo" "benefits demo"; align-items: start; gap: 28px clamp(32px, 5vw, 72px); }
+.copy { grid-area: copy; min-width: 0; }
+.copy h1 { max-width: 720px; font-size: clamp(36px, 3.8vw, 52px); font-weight: 700; line-height: 1.05; letter-spacing: -.045em; }
+.lede { max-width: 610px; margin: 20px 0 0; color: #475a79; font-size: 18px; line-height: 1.5; }
+.demo { grid-area: demo; min-width: 0; padding: 24px; background: #fff; border: 1px solid #365bd62b; border-radius: 22px; box-shadow: 0 24px 70px #25345e1d; }
+.demo h2 { font-size: 26px; line-height: 1.15; letter-spacing: -.03em; }
+.demo > p { margin: 10px 0 20px; color: #52637e; font-size: 15px; line-height: 1.5; }
+.demoVideo { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: #eef3fc; border-radius: 12px; }
+.demoVideo iframe { display: block; width: 100%; height: 100%; border: 0; }
+.demoPlaceholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; height: 100%; padding: 16px; color: #52637e; font-size: 14px; text-align: center; }
+.demoPlaceholder svg { width: 44px; height: 44px; color: var(--forest); }
+.benefits { grid-area: benefits; display: grid; gap: 20px; max-width: 610px; margin: 0; padding: 0; list-style: none; }
 .benefits li { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: start; gap: 14px; }
 .check { display: grid; place-items: center; width: 32px; height: 32px; color: var(--forest); background: #fff; border-radius: 50%; box-shadow: 0 6px 16px #25345e1c; }
 .check svg { width: 18px; height: 18px; }
 .benefits li > span:last-child { display: flex; flex-direction: column; gap: 3px; }
 .benefits strong { font-size: 17px; line-height: 1.35; }
 .benefits li > span:last-child > span { color: #52637e; font-size: 15px; line-height: 1.5; }
+.contactSection { padding: 0 0 72px; }
 .purchase { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; max-width: 720px; margin: 0 auto 24px; padding: 32px 40px; color: #fff; background: linear-gradient(115deg, #243e99, var(--forest)); border-radius: 22px; box-shadow: 0 12px 32px #25345e24; }
 .purchase > div { flex: 1 1 285px; }
 .purchase h2 { color: inherit; font-size: 28px; line-height: 1.15; letter-spacing: -.03em; }
@@ -21,7 +29,7 @@
 .purchase a { flex: none; padding: 14px 20px; background: #fff; color: var(--forest-deep); font-size: 16px; font-weight: 750; border-radius: 9px; text-decoration: none; text-align: center; }
 .purchase a:hover { background: #eef3ff; }
 .purchase a:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
-.contact { min-width: 0; padding: 40px; background: #fff; border: 1px solid #365bd62b; border-radius: 22px; box-shadow: 0 24px 70px #25345e1d; }
+.contact { width: 100%; max-width: 720px; min-width: 0; margin-inline: auto; padding: 40px; background: #fff; border: 1px solid #365bd62b; border-radius: 22px; box-shadow: 0 24px 70px #25345e1d; }
 .contact h2 { margin: 0; font-size: 35px; line-height: 1.12; letter-spacing: -.03em; }
 .contact > p:not(.direct) { margin: 14px 0 0; color: #52637e; font-size: 16px; line-height: 1.5; }
 .form { display: grid; gap: 18px; margin-top: 30px; }
@@ -40,19 +48,20 @@
 .direct { margin: 24px 0 0; color: #61708a; font-size: 13px; line-height: 1.5; text-align: center; }
 .direct a { color: var(--forest); font-weight: 700; text-underline-offset: 3px; }
 @media (max-width: 1000px) {
-  .hero { padding: 56px 0 72px; }
-  .inner { grid-template-columns: 1fr; gap: 48px; }
-  .copy { padding-top: 0; }
-  .contact { width: 100%; max-width: 720px; }
+  .inner { grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; }
+  .demo { padding: 20px; }
 }
 @media (max-width: 760px) {
+  .hero { padding: 24px 0 40px; }
+  .inner { grid-template-columns: 1fr; grid-template-areas: "copy" "demo" "benefits"; }
+  .copy h1 { font-size: clamp(30px, 6vw, 40px); }
+  .lede { margin-top: 16px; font-size: 16px; }
+  .demo { padding: 18px; border-radius: 18px; }
+  .demo h2 { font-size: 23px; }
+  .demo > p { margin: 8px 0 14px; }
+  .contactSection { padding-bottom: 48px; }
   .purchase { flex-direction: column; align-items: stretch; gap: 18px; padding: 24px; border-radius: 18px; }
   .purchase > div { flex: auto; }
-  .hero { padding: 40px 0 56px; }
-  .inner { gap: 40px; }
-  .copy h1 { font-size: clamp(36px, 8vw, 48px); }
-  .lede { margin-top: 20px; font-size: 17px; }
-  .benefits { margin-top: 32px; }
   .contact { padding: 28px 24px; border-radius: 18px; }
   .contact h2 { font-size: 30px; }
 }

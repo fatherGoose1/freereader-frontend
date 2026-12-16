@@ -98,6 +98,44 @@ Brevo's `freereader_gold_50_opt_in` automation email button links to `https://ww
 
 For the three-day free-signup Brevo automation, use `https://www.freereader.io/reader/audiobooks?offer=gold25` as the email button URL. The reader signs in and opens an authenticated yearly Gold checkout with a server-applied 25% coupon (no trial, discounted renewals); only accounts added to the list by the backend and still eligible can open it. The backend's hourly cron job adds eligible accounts across web, iOS and Chrome to the existing Brevo list at the three-day mark; Brevo handles the email. See the backend README for the cron setup and historical-signup cutoff.
 
+## Google Drive
+
+Signed-in readers can connect Google Drive from **Add content** or the library
+import grid. OAuth is handled by `koko-backend-gold`, which keeps provider tokens
+encrypted server-side; the browser only reads connection status and files through
+the same-origin authenticated `/api/reader-lms/*` proxy. New Google Drive
+connections use the non-sensitive `drive.file` scope and Google's OAuth Picker
+flow: readers browse their Drive folders in the Google Picker and select one or
+more supported files, and only those selected files are shared with FreeReader.
+Folder contents are not granted automatically under `drive.file`, so the reader
+keeps the selected files as watched items and syncs them when they change while
+preserving reading position. Imported files appear under a **Google Drive** root
+library folder. Existing read-only connections keep the in-app folder picker
+when the backend is configured for `GOOGLE_DRIVE_SCOPE_MODE=readonly`; that mode
+requires restricted-scope verification/CASA. Google Classroom and Canvas LMS
+backend routes remain implemented but are hidden in the reader UI.
+
+Deploy backend migrations **20261215_0051**, **20261215_0052**,
+**20261215_0053**, and **20261215_0054**, enable the Google Drive API and Google
+Picker API, and configure `FREEREADER_LMS_TOKEN_KEY`, the `drive.file` scope, and
+the Google OAuth client described in `../koko-backend-gold/README.md`.
+
+## Always-free user exports
+
+The `always_free_email_google_users_<date>.csv` files in this repository list
+FreeReader accounts that have always been free: no Stripe trial or subscription,
+no Apple/iOS subscription (including expired), no paid or trial Chrome
+installation, and a current `free` plan. They are operational reports and are not
+consumed by the frontend or bundled into a build.
+
+They are produced out-of-band by
+`../koko-analytics/scripts/export-always-free-google-users.mjs` (not by this app).
+Each row has `name,email,signup_date_utc,last_accessed_date_utc,audio_minutes_generated`.
+To add the accounts that signed up since the previous snapshot, rerun the script
+with `--since <previous date> --exclude <previous csv>`; the koko-analytics README
+documents the columns and the exact command. Despite the filename, the exports
+include every sign-in provider, not only Google-authenticated accounts.
+
 ## Author publishing
 
 The book submission form is at `/authors/submissions`, with management at `/authors/dashboard`. The `/authors` route is reserved for a future author index.

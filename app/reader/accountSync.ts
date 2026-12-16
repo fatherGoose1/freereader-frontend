@@ -1,9 +1,8 @@
 import type { AccountSyncRecord, LibraryBook, LibraryFolder, ReadingPosition } from "./types";
+import { DRIVE_SOURCE, listReaderLibrary, scopeDriveLibrary } from "./driveLibrary";
 import {
   listAccountSyncRecords,
   listAllAccountSyncRecords,
-  listBooks,
-  listFolders,
   removeBook,
   removeAccountSyncRecord,
   saveAccountSyncRecord,
@@ -116,7 +115,7 @@ async function gunzip(value: Blob): Promise<string> {
 }
 
 export async function encodeCloudDocument(book: LibraryBook): Promise<Uint8Array<ArrayBuffer>> {
-  const { cover, position: _position, ...document } = book;
+  const { cover, position: _position, driveOwnerId: _owner, driveModifiedAt: _modified, ...document } = book;
   const envelope: DocumentEnvelope = {
     schemaVersion: 1,
     document,
@@ -208,6 +207,7 @@ export async function uploadCloudProgress(token: string, book: LibraryBook): Pro
 }
 
 export async function uploadCloudDocument(token: string, ownerId: string, book: LibraryBook): Promise<void> {
+  if (book.driveOwnerId && book.driveOwnerId !== ownerId) throw new AccountSyncError("document_belongs_to_another_account", 409);
   const records = await listAllAccountSyncRecords();
   if (records.some((value) => value.kind === "document" && value.itemId === book.id && value.ownerId !== ownerId)) {
     throw new AccountSyncError("document_belongs_to_another_account", 409);
@@ -219,6 +219,7 @@ export async function uploadCloudDocument(token: string, ownerId: string, book: 
 }
 
 export async function uploadCloudFolder(token: string, ownerId: string, folder: LibraryFolder): Promise<void> {
+  if (folder.driveOwnerId && folder.driveOwnerId !== ownerId) return;
   const records = await listAllAccountSyncRecords();
   if (records.some((value) => value.kind === "folder" && value.itemId === folder.id && value.ownerId !== ownerId)) return;
   const record = records.find((value) => value.kind === "folder" && value.itemId === folder.id);
@@ -262,6 +263,7 @@ export async function synchronizeLibrary(
   activeBookId?: string,
 ): Promise<SyncResult> {
   const manifest = await fetchManifest(token);
+  ({ books: initialBooks, folders: initialFolders } = await scopeDriveLibrary(ownerId, initialBooks, initialFolders));
   const allRecords = await listAllAccountSyncRecords();
   const records = allRecords.filter((record) => record.ownerId === ownerId);
   const recordsByKey = new Map(records.map((record) => [record.key, record]));
@@ -349,6 +351,7 @@ export async function synchronizeLibrary(
       // Document edits and listening progress have independent timestamps. Keep
       // local progress until it has been compared with the remote progress row.
       resolved = { ...await downloadDocument(token, remote), position: book.position };
+      if (resolved.sourceIdentifier?.startsWith(DRIVE_SOURCE)) resolved.driveOwnerId = ownerId;
       await saveBook(resolved);
       books = books.map((value) => value.id === book.id ? resolved : value);
       downloaded += 1;
@@ -384,11 +387,12 @@ export async function synchronizeLibrary(
       continue;
     }
     const downloadedBook = await downloadDocument(token, remote, remoteProgress.get(remote.id));
+    if (downloadedBook.sourceIdentifier?.startsWith(DRIVE_SOURCE)) downloadedBook.driveOwnerId = ownerId;
     await saveBook(downloadedBook);
     await saveAccountSyncRecord(syncRecord(ownerId, "document", remote));
     books.push(downloadedBook);
     downloaded += 1;
   }
-  return { books: await listBooks(), folders: await listFolders(), uploaded, downloaded, localOnly, localOnlyReasons,
+  return { ...await listReaderLibrary(ownerId), uploaded, downloaded, localOnly, localOnlyReasons,
     documentLimit: manifest.documentLimit };
 }

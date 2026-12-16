@@ -133,7 +133,7 @@
 .workspaceHeading p { margin: 0; color: var(--app-secondary); font-size: 15px; }
 .storageBadge { display: flex; align-items: center; gap: 8px; padding: 8px 12px; flex: none; color: #667085; background: #fff; border: 1px solid var(--border); border-radius: 99px; font-size: 12px; }
 .localDot { width: 6px; height: 6px; background: #6d8bcb; border-radius: 50%; }
-.importGrid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 38px; }
+.importGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 38px; }
 .importGrid button { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 94px; padding: 18px 16px; color: var(--app-label); background: #fff; border: 1px solid var(--border); border-radius: 12px; text-align: left; transition: border-color .15s, box-shadow .15s; }
 .importGrid button:hover { border-color: #a8b9ed; box-shadow: 0 4px 14px #2d42710a; }
 .importIcon { display: grid; place-items: center; width: 40px; height: 40px; flex: none; color: #4969c6; background: #eef2fc; border-radius: 11px; }
@@ -171,9 +171,8 @@
 .folderGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 22px 0; }
 .folderCard { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 16px; color: #607198; background: #fff; border: 1px solid var(--border); border-radius: 10px; text-align: left; }
 .folderCard:hover { border-color: #a8b9ed; }
-.folderCard > span { display: flex; flex: 1; min-width: 0; flex-direction: column; }
+.folderCard > span { display: flex; flex: 1; min-width: 0; align-items: center; gap: 8px; }
 .folderCard strong { overflow: hidden; color: var(--app-label); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
-.folderCard small { margin-top: 3px; color: var(--app-secondary); font-size: 11px; }
 .folderCard > svg:last-child { width: 16px; color: #929eb2; }
 .libraryGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(128px, max-content); align-content: start; gap: 16px; }
 .libraryPagination { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 28px 0 8px; }
@@ -340,6 +339,15 @@
 .modalPrivacy { margin-top: 22px; padding-top: 16px; color: #7f8c9e; border-top: 1px solid #edf0f5; font-size: 11px; text-align: center; }
 .goldModal { position: relative; width: min(440px, 100%); border-color: #d9b76b; box-shadow: 0 0 0 2px #d7a93f50, 0 24px 80px #674d1b40; }
 .modal .goldSignupBadge { display: inline-flex; align-items: center; max-width: 100%; margin: 12px 0 0; padding: 7px 10px; color: #246b3c; background: #edf7ef; border: 1px solid #cce5d2; border-radius: 999px; font-size: 10px; font-weight: 700; line-height: 1.4; letter-spacing: .06em; }
+.oauthButtons { display: grid; gap: 12px; margin-top: 14px; }
+.appShell .oauthButton { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 54px; padding: 10px 16px; border-radius: 12px; font-size: 16px; font-weight: 600; line-height: 1.2; cursor: pointer; transition: background-color .15s, border-color .15s, box-shadow .15s; }
+.appShell .oauthButton:disabled { opacity: .55; cursor: wait; }
+.oauthLogo { width: 22px; height: 22px; flex: none; }
+.appShell .oauthGoogle { color: #1f1f1f; background: #fff; border: 1px solid #dadce0; box-shadow: 0 1px 2px #00000012; }
+.appShell .oauthGoogle:hover:not(:disabled) { background: #f8f9fa; border-color: #c6cbd1; }
+.appShell .oauthApple { color: #fff; background: #000; border: 1px solid #000; }
+.appShell .oauthApple:hover:not(:disabled) { background: #1c1c1e; border-color: #1c1c1e; }
+.goldModal > .oauthButton { margin-top: 10px; }
 .goldOfferDismiss { display: block; margin: 12px auto 0; padding: 8px 12px; color: #536584; background: transparent; border: 0; text-decoration: underline; }
 .goldClose { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; color: #76603a; background: transparent; border: 0; border-radius: 8px; }
 .goldClose:hover { background: #fff4d8; }
@@ -523,12 +531,12 @@
 @font-face { font-family: "FreeReader OpenDyslexic"; src: url("/fonts/OpenDyslexic-BoldItalic.woff2") format("woff2"); font-weight: 700; font-style: italic; font-display: swap; }
 
 @media (max-width: 1100px) {
-  .importGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .libraryGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .readerGrid { grid-template-columns: 180px minmax(0, 1fr); gap: 24px; }
   .readingPane { padding-inline: 32px; }
 }
 @media (max-width: 800px) {
+  .importGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .readerGrid { grid-template-columns: minmax(0, 1fr); width: min(700px, calc(100% - 32px)); }
   .chapterRail { display: none; }
   .chapterPicker { display: inline-flex; }

@@ -27,6 +27,9 @@ export interface ReadingPosition {
 }
 
 export interface LibraryBook {
+  // Local-only. Never send the local owner/version as document metadata.
+  driveOwnerId?: string;
+  driveModifiedAt?: string;
   id: string;
   title: string;
   author?: string;
@@ -54,6 +57,7 @@ export interface LibraryBook {
 }
 
 export interface LibraryFolder {
+  driveOwnerId?: string;
   id: string;
   name: string;
   parentId?: string;

@@ -157,12 +157,50 @@ export async function listBooks(): Promise<LibraryBook[]> {
   })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
-export async function saveBook(book: LibraryBook): Promise<IDBValidKey> {
+async function storedBook(book: LibraryBook): Promise<StoredBook> {
   const { cover, ...metadata } = book;
-  const stored: StoredBook = cover
+  return cover
     ? { ...metadata, coverBytes: new Uint8Array(await cover.arrayBuffer()), coverType: cover.type }
     : metadata;
+}
+
+export async function saveBook(book: LibraryBook): Promise<IDBValidKey> {
+  const stored = await storedBook(book);
   return transact("books", "readwrite", (store) => store.put(stored));
+}
+
+export async function nativeSourceIds(): Promise<Set<string>> {
+  // Check for originals without reading every PDF/EPUB into memory on each poll.
+  const keys = await transact<IDBValidKey[]>("assets", "readonly", (store) => store.getAllKeys());
+  return new Set(keys.flatMap((key) => typeof key === "string" && key.endsWith("/native-source")
+    ? [key.split("/")[1]] : []));
+}
+
+// A failed quota write must never leave new PDF bytes paired with old narration.
+export async function saveImportedBook(book: LibraryBook, source: File, signal?: AbortSignal): Promise<void> {
+  const native = book.format === "pdf" || book.format === "epub";
+  const asset = native ? { type: book.format === "pdf" ? "application/pdf" : "application/epub+zip",
+    bytes: new Uint8Array(await source.arrayBuffer()) } : null;
+  const stored = await storedBook(book);
+  const database = await openDatabase(signal);
+  try {
+    signal?.throwIfAborted();
+    const transaction = database.transaction(["books", "assets"], "readwrite");
+    const abort = () => transaction.abort();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(signal?.reason ?? transaction.error);
+        signal?.addEventListener("abort", abort, { once: true });
+        const key = `books/${book.id}/native-source`;
+        try {
+          transaction.objectStore("books").put(stored);
+          if (asset) transaction.objectStore("assets").put(asset, key);
+          else transaction.objectStore("assets").delete(key);
+        } catch (error) { transaction.abort(); reject(error); }
+      });
+    } finally { signal?.removeEventListener("abort", abort); }
+  } finally { database.close(); }
 }
 
 export async function removeBook(id: string): Promise<undefined> {

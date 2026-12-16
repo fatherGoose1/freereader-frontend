@@ -1,0 +1,56 @@
+.overlay.overlay { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); padding: clamp(10px, 3vw, 28px); }
+.dialog.dialog {
+  --pad: clamp(14px, 4vw, 24px);
+  min-width: 0;
+  width: min(620px, 100%);
+  max-height: min(720px, 100%);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+.dialog *, .dialog { box-sizing: border-box; }
+.dialog button { display: inline-flex; justify-content: center; align-items: center; border: 0; border-radius: 9px; padding: 0 12px; min-height: 40px; font-size: 13px; font-weight: 600; color: #425479; background: transparent; transition: background-color .15s; }
+.dialog button:hover:not(:disabled) { background: #eff3fb; }
+.dialog button:focus-visible { outline-offset: -3px; }
+.header, .toolbar, .footer { display: flex; flex: none; gap: 12px; align-items: center; padding-inline: var(--pad); }
+.header { padding-block: 20px 16px; }
+.header > svg { width: 32px; height: 32px; }
+.header > div { flex: 1; min-width: 0; }
+.dialog .header h2 { margin: 0; font-size: 21px; }
+.header span { display: block; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--app-secondary); }
+.dialog .close { padding: 0; width: 38px; flex: none; }
+.dialog > p { flex: none; margin: 0; padding: 0 var(--pad) 16px; overflow-wrap: anywhere; }
+.dialog [role="alert"] { color: #ae2532; }
+.fileIntro { flex: none; margin: 0; padding: 0 var(--pad) 12px; color: var(--app-secondary); font-size: 13px; line-height: 1.45; }
+.synced, .pending { flex: none; padding: 2px 7px; border-radius: 10px; font-size: 11px; font-weight: 650; line-height: 1.4; white-space: nowrap; }
+.synced { color: #14824a; background: #e6f6ed; }
+.pending { color: #3153bc; background: #edf2ff; }
+.toolbar { background: #f7f9fd; border-block: 1px solid var(--border); padding-block: 8px; flex-wrap: wrap; gap: 6px; }
+.path { display: flex; align-items: center; flex: 1 1 160px; flex-wrap: wrap; gap: 5px; min-width: 0; max-height: 112px; overflow-y: auto; }
+.path > span:not(.count) { min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 5px; color: #9aa5bb; }
+.path strong, .dialog .path button { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+.path strong { color: #253350; }
+.dialog .path button { color: #3153bc; padding: 0 4px; }
+.count { flex: none; display: inline-grid; place-items: center; min-width: 24px; padding: 2px 7px; border-radius: 12px; background: #e9eef8; color: #495e86; font-size: 12px; line-height: 1.4; font-weight: 600; font-variant-numeric: tabular-nums; }
+.list { min-height: 60px; max-height: 54dvh; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 4px calc(var(--pad) - 10px); }
+.dialog .row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; width: 100%; min-width: 0; align-items: center; gap: 12px; padding: 9px 10px; min-height: 60px; text-align: left; color: var(--app-label); border-radius: 10px; }
+.name { min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 550; }
+.name > span:first-child { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dialog .import { min-width: 80px; background: #edf2ff; color: #254ebd; white-space: nowrap; }
+.dialog .import:hover:not(:disabled) { background: #dbe6ff; }
+.dialog .import[aria-busy="true"] { opacity: 1; cursor: progress; }
+.dialog .import[data-done="true"] { opacity: 1; cursor: default; color: #14824a; background: #e6f6ed; }
+.empty { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 34px 10px; color: #586988; }
+.footer { border-top: 1px solid var(--border); padding-block: 14px; gap: 6px; flex-wrap: wrap; }
+.dialog .primary { color: white; background: var(--app-blue); padding: 0 20px; margin-left: auto; min-height: 42px; }
+.dialog .primary:hover:not(:disabled) { background: #294bbe; }
+@media (max-width: 440px) {
+  .dialog .row { gap: 8px; }
+  .dialog .import { min-width: 66px; padding: 0 9px; }
+  .dialog .footer button { padding: 0 8px; }
+  .dialog .footer .primary { padding: 0 14px; }
+  .header { padding-block: 14px; }
+  .name { font-size: 13px; }
+}

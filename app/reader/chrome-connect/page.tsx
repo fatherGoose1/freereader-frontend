@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { supabaseClient } from "../supabase";
+import { accountLabel, supabaseClient } from "../supabase";
 import styles from "./page.module.css";
 
 const backend = (process.env.NEXT_PUBLIC_KOKO_BACKEND_URL ?? "https://koko-backend-production-c887.up.railway.app").replace(/\/$/, "");
@@ -49,13 +49,15 @@ export default function ChromeConnect() {
     finally { setBusy(false); }
   }
 
-  async function startGoogle() {
+  async function startOAuth(provider: "google" | "apple") {
     const client = supabaseClient(); if (!client || !pair) return;
     setBusy(true);
-    const { error } = await client.auth.signInWithOAuth({ provider: "google", options: {
-      redirectTo: `${window.location.origin}/reader/chrome-connect?pair=${encodeURIComponent(pair)}`,
-    } });
-    if (error) { setMessage(error.message); setBusy(false); }
+    try {
+      const { error } = await client.auth.signInWithOAuth({ provider, options: {
+        redirectTo: `${window.location.origin}/reader/chrome-connect?pair=${encodeURIComponent(pair)}`,
+      } });
+      if (error) throw error;
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Sign-in didn't start. Try again."); setBusy(false); }
   }
   async function sendEmail() {
     const client = supabaseClient(); if (!client || !email.trim()) return;
@@ -74,13 +76,14 @@ export default function ChromeConnect() {
     <span className={styles.brand}>✦ FreeReader</span><h1>Connect your account</h1>
     <p>Sign in with your FreeReader account to use it in this extension. Existing Gold access on the web or mobile will be available here too.</p>
     {!pair && !connected && <p role="alert">Open this page from the extension’s Sign in button.</p>}
-    {pair && !session && <><button onClick={() => void startGoogle()} disabled={busy}>Continue with Google</button>
+    {pair && !session && <><button onClick={() => void startOAuth("google")} disabled={busy}>Continue with Google</button>
+      <button onClick={() => void startOAuth("apple")} disabled={busy}>Continue with Apple</button>
       <div className={styles.divider}>or sign in with email</div>
       <label>Email address<input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" /></label>
       {sent ? <><label>Code from email<input value={otp} onChange={event => setOtp(event.target.value)} inputMode="numeric" autoComplete="one-time-code" /></label>
         <button onClick={() => void verifyEmail()} disabled={busy || !otp}>Verify code</button></> :
         <button onClick={() => void sendEmail()} disabled={busy || !email}>Send sign-in code</button>}</>}
-    {pair && session && !connected && <><p>Signed in as <strong>{session.user.email}</strong></p>
+    {pair && session && !connected && <><p>Signed in as <strong>{accountLabel(session.user)}</strong></p>
       <button onClick={() => void connect()} disabled={busy}>Connect this installation</button></>}
   </section></main>;
 }

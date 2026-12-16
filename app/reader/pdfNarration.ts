@@ -5,7 +5,7 @@ import { READING_CHUNK_REVISION } from "./readingChunks";
 import type { LibraryBook, ParsedBook } from "./types";
 import type { PdfSourceSpan, ReadingKind, ReadingSpan, TextExclusion } from "./readingOptions";
 
-export const PDF_NARRATION_REVISION = 3;
+export const PDF_NARRATION_REVISION = 4;
 
 type Run = { item: TextItem; index: number; x: number; y: number; fontSize: number; excluded: boolean; kind?: ReadingKind };
 type Line = { runs: Run[]; text: string; y: number; fontSize: number };
@@ -42,7 +42,7 @@ function paragraphFromLines(lines: Line[], bodyFont: number): PdfParagraph {
     if (splitWord && !preserveCompound && /^\p{Ll}/u.test(line.runs[0]?.item.str ?? "")) { text = text.slice(0, -1); points.pop(); }
     const discretionary = /[\u00ad\u0002]\s*$/.test(priorText) || !!splitWord;
     if (!discretionary && text && !text.endsWith(" ") && !text.endsWith("-")) { text += " "; points.push({ item: -1, offset: 0 }); }
-    for (const run of line.runs) {
+    for (const [runIndex, run] of line.runs.entries()) {
       for (let offset = 0; offset < run.item.str.length; offset++) {
         const value = run.item.str[offset];
         if (value === "\u00ad" || value === "\u0002") {
@@ -54,7 +54,7 @@ function paragraphFromLines(lines: Line[], bodyFont: number): PdfParagraph {
         text += char; points.push({ item: run.index, offset, kind: run.kind });
       }
       // Adjacent PDF runs often represent a font change within one word.
-      const next = line.runs[line.runs.indexOf(run) + 1];
+      const next = line.runs[runIndex + 1];
       if (next && next.x - (run.x + run.item.width) > run.fontSize * 0.12 && text && !text.endsWith(" ")) {
         text += " "; points.push({ item: -1, offset: 0, kind: run.kind });
       }
@@ -166,22 +166,30 @@ export async function extractPdfNarration(pdf: PDFDocumentProxy): Promise<{
     }
     const rows = new Map<number, Run[]>();
     for (const run of runs) {
-      if (!run.item.str.trim()) continue;
+      // PDF.js often emits a literal space as a separate run. Dropping it
+      // joins words when the glyph positions touch or the space has no width.
+      if (!run.item.str) continue;
       const key = Math.round(run.y / 2);
-      const row = rows.get(key) ?? [];
+      const adjacent = rows.get(key - 1) ?? rows.get(key + 1);
+      const row = rows.get(key) ?? (adjacent && Math.abs(adjacent[0].y - run.y) < 1 ? adjacent : []);
       row.push(run);
-      rows.set(key, row);
+      if (row.length === 1) rows.set(key, row);
     }
     const lines = Array.from(rows.values()).flatMap((row) => {
       row.sort((left, right) => left.x - right.x);
       const groups: Run[][] = [[]];
       for (const run of row) {
         const prior = groups.at(-1)!.at(-1);
+        if (!run.item.str.trim() && !prior) continue;
+        // Some producers draw the same glyphs twice to simulate bold.
+        // Keep the first run's original index for native highlighting.
+        if (prior && prior.item.str === run.item.str && Math.abs(prior.x - run.x) < 0.8
+          && Math.abs(prior.y - run.y) < 0.8 && Math.abs(prior.item.width - run.item.width) < 0.8) continue;
         if (prior && prior.x + prior.item.width < view.width / 2 && run.x > view.width / 2
           && run.x - prior.x - prior.item.width > Math.max(16, prior.fontSize * 1.5)) groups.push([]);
         groups.at(-1)!.push(run);
       }
-      return groups.map((group) => ({ runs: group, y: group[0].y, fontSize: typicalFont(group),
+      return groups.filter((group) => group.length).map((group) => ({ runs: group, y: group[0].y, fontSize: typicalFont(group),
         text: normalizeReadingText(group.map((run) => run.item.str).join(" ")) }));
     }).sort((left, right) => left.y - right.y);
     const bodyRuns = runs.filter((run) => run.y / view.height > 0.12 && run.y / view.height < 0.8);

@@ -15,6 +15,7 @@ import {
   type EnhancedInterval,
 } from "./enhanced";
 import ReaderIcon from "./ReaderIcon";
+import OAuthButton from "./OAuthButton";
 import styles from "./reader.module.css";
 
 export default function GoldDialog({ session, onClose, initialInterval = "yearly", initialError = "", onChristmasTrial, showTrial = true }: {
@@ -61,32 +62,32 @@ export default function GoldDialog({ session, onClose, initialInterval = "yearly
     return () => { active = false; };
   }, []);
 
-  async function subscribe() {
+  async function subscribe(provider: "google" | "apple" = "google") {
     if (!price) return;
     if (interval === "yearly" && onChristmasTrial) return onChristmasTrial();
     setBusy(true);
     setError("");
     try {
       const supabase = supabaseClient();
-      if (!supabase) throw new Error("Google sign-in is unavailable right now.");
+      if (!supabase) throw new Error("Sign-in is unavailable right now.");
       const { data } = await supabase.auth.getSession();
       if (session ?? data.session) {
         const token = (session ?? data.session)!.access_token;
         window.location.assign(await startCheckout(token, ENHANCED_PLANS[interval]));
         return;
       }
-      // Remember the chosen interval so checkout resumes after the Google round trip.
+      // Remember the chosen interval so checkout resumes after the OAuth round trip.
       let redirectTo = `${window.location.origin}/reader/audiobooks`;
       try { sessionStorage.setItem("freereaderUpgradePlan", ENHANCED_PLANS[interval]); }
       catch { redirectTo += `?upgrade=${ENHANCED_PLANS[interval]}`; }
       const { error: signInError } = await supabase.auth.signInWithOAuth({
-        provider: "google",
+        provider,
         options: { redirectTo },
       });
       if (signInError) throw signInError;
     } catch (reason) {
       try { sessionStorage.removeItem("freereaderUpgradePlan"); } catch { /* unavailable */ }
-      setError(reason instanceof Error && reason.message === "Google sign-in is unavailable right now."
+      setError(reason instanceof Error && reason.message === "Sign-in is unavailable right now."
         ? reason.message : reason instanceof Error && reason.message === "manage_apple_subscription"
           ? "Your Gold subscription is managed through Apple. Manage it in iPhone Settings → Subscriptions."
           : "Couldn't open checkout. Please try again.");
@@ -134,6 +135,7 @@ export default function GoldDialog({ session, onClose, initialInterval = "yearly
         <button className={`${styles.primaryAction} ${styles.goldCta}`} type="button" disabled={busy || !price} onClick={() => void subscribe()}>
           {busy ? "Opening checkout…" : interval === "yearly" && showTrial ? `Start ${trialLabel}` : `Get ${ENHANCED_TIER_NAME}`}
         </button>
+        {!session && !(onChristmasTrial && interval === "yearly") && <OAuthButton provider="apple" disabled={busy || !price} onClick={() => void subscribe("apple")}>Continue with Apple</OAuthButton>}
       </div>
     </div>
   );

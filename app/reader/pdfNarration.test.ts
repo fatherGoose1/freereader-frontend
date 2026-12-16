@@ -15,6 +15,15 @@ function pdf(pages: TextItem[][]): PDFDocumentProxy {
   }) } as unknown as PDFDocumentProxy;
 }
 
+test("PDF words separated by zero-width spaces survive baseline jitter and duplicate overprinting", async () => {
+  const result = await extractPdfNarration(pdf([[
+    item("Course", 40, 120.9), item("Course", 40.25, 121.1), item(" ", 76, 121, 12, 0),
+    item("notes", 76, 121.1), item(" ", 50, 200),
+  ]]));
+  assert.equal(result.pages[0].text, "Course notes");
+  assert.equal(result.pages[0].paragraphs[0].pdfSourceSpans.at(-1)?.item, 3);
+});
+
 test("column paragraphs stay in reading order and retain original PDF item locations", async () => {
   const runs = Array.from({ length: 8 }, (_, n) => [item(`Left ${n} continues`, 50, 120 + n * 16, 12, 180), item(`Right ${n} continues`, 330, 120 + n * 16, 12, 180)]).flat();
   const result = await extractPdfNarration(pdf([runs]));

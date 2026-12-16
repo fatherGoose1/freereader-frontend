@@ -89,6 +89,78 @@ async function eReaderSpokenWord(page: Page) {
   return page.evaluate(() => Array.from(CSS.highlights.get("freereader-spoken-word") ?? [], (range) => range.toString())[0] ?? "");
 }
 
+test("Drive picker keeps actions onscreen, confirms durable imports, and opens original PDFs and EPUBs", async ({ page }) => {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  test.skip(!url, "Requires a configured Supabase browser client");
+  const user = { id: "77777777-7777-4777-8777-777777777777", email: "reader@example.org", aud: "authenticated",
+    role: "authenticated", app_metadata: { provider: "email", providers: ["email"] }, user_metadata: {} };
+  const session = { user, access_token: "drive-test", refresh_token: "refresh", token_type: "bearer",
+    expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600 };
+  await page.addInitScript(({ key, session }) => {
+    localStorage.setItem(key, JSON.stringify(session));
+    localStorage.setItem(`freereader-first-login-gold:${session.user.id}`, "shown");
+  }, { key: `sb-${new URL(url!).hostname.split(".")[0]}-auth-token`, session });
+  await page.route("**/auth/v1/user", (route) => route.fulfill({ json: user }));
+  await page.route("**/api/reader-usage**", (route) => route.fulfill({ json: { plan: "free" } }));
+  await page.route("**/api/v1/freereader/usage/**", (route) => route.fulfill({ json: {} }));
+  const connection = { provider: "google_drive", connected: true, status: "connected", accountLabel: user.email };
+  const items = [
+    { id: "folder", name: `Folder ${"long".repeat(48)}`, kind: "folder", fileCount: 23 },
+    { id: "pdf", name: `${"Study".repeat(40)}.pdf`, kind: "file", mimeType: "application/pdf" },
+    { id: "epub", name: "Original.epub", kind: "file", mimeType: "application/epub+zip" },
+    { id: "bad", name: "Broken.pdf", kind: "file", mimeType: "application/pdf" },
+  ];
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/reader-lms/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/connections")) return route.fulfill({ json: { connections: [connection], available: { google_drive: true } } });
+    if (path.includes("/browse/")) {
+      const folderId = path.split("/").at(-1);
+      return route.fulfill({ json: { folderId, items: folderId === "root" ? items : items.slice(1) } });
+    }
+    if (path.endsWith("/folder")) {
+      const id = route.request().postDataJSON().item;
+      return route.fulfill({ json: { connection, file: { ...items.find((item) => item.id === id),
+        key: `file:${id}`, downloadId: id, folderKey: "root" } } });
+    }
+    if (path.endsWith("/pdf/download")) {
+      await wait;
+      return route.fulfill({ body: pdf(), contentType: "application/pdf", headers: { "Content-Disposition": "attachment; filename=Study.pdf" } });
+    }
+    if (path.endsWith("/epub/download")) return route.fulfill({ body: await epub(), contentType: "application/epub+zip" });
+    return route.fulfill({ body: "invalid", contentType: "application/pdf" });
+  });
+  await setup(page);
+  await page.getByRole("button", { name: /Google Drive/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Google Drive" });
+  await expect(dialog.getByLabel("23 files including subfolders")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Back" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: /^Folder/ }).click();
+  await expect(dialog.getByRole("button", { name: /^Import folder/ })).toBeVisible();
+  await dialog.getByRole("button", { name: "My Drive" }).click();
+  const start = dialog.getByRole("button", { name: /^Import Study/ });
+  await expect(start).toBeVisible();
+  expect(await dialog.evaluate((node) => [node, ...node.querySelectorAll("div,nav,button")]
+    .every((child) => child.scrollWidth <= child.clientWidth + 1))).toBe(true);
+  await start.click();
+  await expect(dialog.getByRole("button", { name: /^Importing Study/ })).toHaveAttribute("aria-busy", "true");
+  release();
+  await expect(dialog.getByRole("button", { name: /^Imported Study/ })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Import Original.epub" }).click();
+  await expect(dialog.getByRole("button", { name: "Imported Original.epub" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Import Broken.pdf" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Import Broken.pdf" })).toBeEnabled();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await page.getByLabel("Folders", { exact: true }).getByRole("button", { name: /Google Drive/ }).click();
+  await page.getByRole("button", { name: /^pdf Study/ }).click();
+  await expect(page.locator("article canvas").first()).toBeVisible();
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page.getByRole("button", { name: /^epub Original EPUB/ }).click();
+  await expect(page.frameLocator("article iframe").first().locator("#original-paragraph")).toBeVisible();
+});
+
 test("default reading view applies to new native books without replacing a book override", async ({ page }) => {
   await setup(page);
   await page.locator('input[type="file"]').first().setInputFiles({ name: "original.epub", mimeType: "application/epub+zip", buffer: await epub() });

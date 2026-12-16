@@ -271,7 +271,7 @@ async function parsePdf(buffer: ArrayBuffer, fallbackTitle: string): Promise<Par
   if (typeof window !== "undefined") {
     pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url).toString();
   }
-  const task = pdfjs.getDocument({ data: new Uint8Array(buffer) });
+  const task = pdfjs.getDocument({ data: new Uint8Array(buffer), isEvalSupported: false });
   try {
     const pdf = await task.promise;
     const builder = new BookBuilder();

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
+import { accountLabel } from "./supabase";
 import { manageSubscription } from "./billing";
 import { ENHANCED_PLANS, ENHANCED_TIER_NAME, isEnhancedPlan } from "./enhanced";
 import { formatRemaining, type UsageSummary } from "./usage";
@@ -50,7 +51,7 @@ export default function ReaderAccountMenu({ session, plan, billingSource, usage,
       onClick={() => { setError(""); setOpen((value) => !value); }}><ReaderIcon name="user" /></button>
     {open && <div className={styles.accountPopover} id="reader-account-popover">
       <strong>{gold ? ENHANCED_TIER_NAME : "Free account"}</strong>
-      <span className={styles.accountEmail}>{session.user.email ?? "Signed in"}</span>
+      <span className={styles.accountEmail}>{accountLabel(session.user)}</span>
       {gold ? <>
         <small>{billingSource === "license" ? "Gold license" : plan === ENHANCED_PLANS.yearly ? "Yearly plan" : "Monthly plan"}</small>
         {billingSource === "license" ? null : billingSource === "apple" ? <small>Purchased through Apple. Manage or cancel your subscription in iPhone Settings → Subscriptions.</small> : <>
