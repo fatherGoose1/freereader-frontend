@@ -12,7 +12,7 @@ export default function ChristmasOfferBanner({ onClaim }: { onClaim: () => void 
     </div>
     <div className={styles.monthlyOfferActions}>
       <ChristmasCountdown className={styles.monthlyOfferTimer} />
-      <button type="button" onClick={onClaim}>Start free trial</button>
+      <button type="button" onClick={onClaim}>Get FreeReader for free</button>
     </div>
   </section>;
 }

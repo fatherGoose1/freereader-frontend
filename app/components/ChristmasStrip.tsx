@@ -37,6 +37,6 @@ export default function ChristmasStrip() {
   return <aside className="christmas-strip" aria-label="FreeReader Gold Christmas offer">
     <span><strong><span aria-hidden="true">❄ </span>Christmas offer:</strong> Get 1 month free on <GoldOfferTooltip />. Ends Dec 31.</span>
     <ChristmasCountdown />
-    <Link href="/reader/audiobooks?offer=christmas">Start free trial <span aria-hidden="true">→</span></Link>
+    <Link href="/reader/audiobooks?offer=christmas">Get FreeReader for free <span aria-hidden="true">→</span></Link>
   </aside>;
 }
