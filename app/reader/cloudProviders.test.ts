@@ -111,7 +111,12 @@ test("OneDrive selection parsing keeps metadata, validates endpoints, and reject
     ...baseItem, "@sharePoint.endpoint": "https://ignore.example",
   }]);
   assert.equal(organization[0].endpoint, undefined);
-  assert.throws(() => validOneDriveConsumerEndpoint("https://evil.example"), /invalid file endpoint/);
+  const fallback = parseOneDriveSelectionItems("personal", [{
+    ...baseItem, "@sharePoint.endpoint": "https://evil.example",
+  }]);
+  assert.equal(fallback[0].endpoint, "https://api.onedrive.com/v1.0");
+  assert.equal(validOneDriveConsumerEndpoint("https://api.onedrive.com/v1.0/?x=1"), "https://api.onedrive.com/v1.0");
+  assert.equal(validOneDriveConsumerEndpoint(undefined), "https://api.onedrive.com/v1.0");
   assert.throws(() => parseOneDriveSelectionItems("personal", [
     { ...baseItem, name: "photo.png" },
   ]), /No supported OneDrive/);

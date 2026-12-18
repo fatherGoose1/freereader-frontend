@@ -5,9 +5,11 @@ Manual configuration required for the FreeReader Dropbox and Microsoft OneDrive 
 ## 1. Dropbox Developer Console
 
 1. Create a new Dropbox app for the web **Chooser**.
-2. Under app settings / Chooser domains, authorize the origins that host FreeReader:
+2. In **Settings → Chooser, Saver, and Embedder domains** (Chooser/Saver domains), add only the production hostname(s), with no scheme, path, or wildcard:
    - `www.freereader.io`
-   - `localhost` (development)
+   - `freereader.io` (optional, to cover the apex/subdomains)
+   - `localhost` (development only)
+   Do not put `https://`, `/reader/audiobooks`, or an OAuth callback URL here. The **OAuth 2 Redirect URIs** setting is unrelated to Chooser and can be left empty.
 3. Copy the **App key** from the Credentials section.
 4. No app secret, OAuth redirect URL, persistent scopes, or production approval are required for Chooser.
 5. Leave OAuth-only options disabled/off:

@@ -55,7 +55,8 @@ const CLIENT_ID_PATTERN = /^[A-Za-z0-9_-]{4,128}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ONEDRIVE_ID_PATTERN = /^[A-Za-z0-9!_.~%+=:@-]{1,300}$/;
 const SHAREPOINT_HOST_SUFFIXES = [".sharepoint.com", ".sharepoint.us", ".sharepoint.de", ".sharepoint.cn"];
-const CONSUMER_ENDPOINT_HOSTS = ["onedrive.live.com", "api.onedrive.com", "onedrive.com"];
+const CONSUMER_ENDPOINT_HOSTS = ["onedrive.live.com", "api.onedrive.com", "onedrive.com", "graph.microsoft.com"];
+const DEFAULT_CONSUMER_ENDPOINT = "https://api.onedrive.com/v1.0";
 
 type PendingOrganizationConnect = {
   clientId: string;
@@ -127,21 +128,21 @@ export function normalizeSharePointResource(value: unknown, pickerBaseUrl: strin
 }
 
 export function validOneDriveConsumerEndpoint(value: unknown): string {
-  if (typeof value !== "string" || !value || value.length > 2048) {
-    throw new CloudImportError("invalid_selection", "Microsoft OneDrive returned an invalid file endpoint.");
-  }
+  if (typeof value !== "string" || !value.trim() || value.length > 2048) return DEFAULT_CONSUMER_ENDPOINT;
   let url: URL;
   try {
-    url = new URL(value);
+    url = new URL(value.trim());
   } catch {
-    throw new CloudImportError("invalid_selection", "Microsoft OneDrive returned an invalid file endpoint.");
+    return DEFAULT_CONSUMER_ENDPOINT;
   }
   const host = url.hostname.toLowerCase().replace(/\.$/, "");
   const allowed = CONSUMER_ENDPOINT_HOSTS.some((domain) => host === domain || host.endsWith(`.${domain}`));
-  if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash || url.search || !allowed) {
-    throw new CloudImportError("invalid_selection", "Microsoft OneDrive returned an invalid file endpoint.");
+  if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443") || !allowed) {
+    return DEFAULT_CONSUMER_ENDPOINT;
   }
-  return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+  let path = url.pathname.replace(/\/+$/, "");
+  if (host === "graph.microsoft.com" && !path) path = "/v1.0";
+  return `${url.origin}${path}`;
 }
 
 export function buildOneDrivePickerConfig(input: { origin: string; channelId: string }) {
@@ -195,7 +196,7 @@ export function parseOneDriveSelectionItems(
     if (seen.has(key)) continue;
     seen.add(key);
     const endpoint = accountType === "personal"
-      ? validOneDriveConsumerEndpoint(item["@sharePoint.endpoint"] ?? item.endpoint)
+      ? validOneDriveConsumerEndpoint(item["@sharePoint.endpoint"] ?? item["@sharepoint.endpoint"] ?? item.endpoint)
       : undefined;
     selected.push({ id, driveId, ...(endpoint ? { endpoint } : {}), name, size });
   }
