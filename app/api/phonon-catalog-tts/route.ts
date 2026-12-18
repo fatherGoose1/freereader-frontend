@@ -14,7 +14,7 @@ export async function POST(request: Request) {
   }
   const token = request.headers.get("X-FreeReader-User-Token") ?? "";
   if (!token || token.length > 4096) return NextResponse.json({ error: "sign_in_required" }, { status: 401 });
-  const backend = (process.env.KOKO_BACKEND_URL ?? "https://koko-backend-production-c887.up.railway.app").replace(/\/$/, "");
+  const backend = (process.env.KOKO_BACKEND_URL ?? "https://api.freereader.io").replace(/\/$/, "");
   const controller = new AbortController();
   const onAbort = () => controller.abort();
   request.signal.addEventListener("abort", onAbort);

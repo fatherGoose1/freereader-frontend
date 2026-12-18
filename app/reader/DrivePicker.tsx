@@ -33,7 +33,7 @@ const fileStyles = {
   spreadsheet: ["XLS", "#168056"], presentation: ["SLIDE", "#ad6506"], drawing: ["DRAW", "#be3e66"],
 } as const;
 
-function DriveIcon({ item }: { item: LmsDriveBrowseItem }) {
+export function DriveIcon({ item }: { item: LmsDriveBrowseItem }) {
   if (item.kind === "folder") return <svg width="32" height="34" viewBox="0 0 32 34" aria-hidden="true">
     <path fill="#5185dc" d="M1 9a3 3 0 0 1 3-3h9l3.5 4H28a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H4a3 3 0 0 1-3-3Z" />
     <rect x="1" y="12" width="30" height="16" rx="3" fill="#8cb6f6" />

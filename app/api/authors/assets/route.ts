@@ -1,5 +1,5 @@
 const API_BASE = (process.env.KOKO_BACKEND_URL ?? process.env.NEXT_PUBLIC_KOKO_BACKEND_URL
-  ?? "https://koko-backend-production-c887.up.railway.app").replace(/\/$/, "");
+  ?? "https://api.freereader.io").replace(/\/$/, "");
 
 const PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/;
 

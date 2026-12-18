@@ -14,7 +14,7 @@ export async function POST(request: Request) {
   const token = process.env.FREEREADER_TTS_API_TOKEN ?? process.env.PARRYT_API_TOKEN;
   const demoToken = process.env.FREEREADER_DEMO_API_TOKEN;
   if (!token || !demoToken) return NextResponse.json({ error: "speech_not_configured" }, { status: 503 });
-  const backend = (process.env.KOKO_BACKEND_URL ?? "https://koko-backend-production-c887.up.railway.app").replace(/\/$/, "");
+  const backend = (process.env.KOKO_BACKEND_URL ?? "https://api.freereader.io").replace(/\/$/, "");
   const controller = new AbortController();
   const onAbort = () => controller.abort();
   request.signal.addEventListener("abort", onAbort);

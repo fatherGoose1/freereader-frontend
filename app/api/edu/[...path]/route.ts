@@ -44,7 +44,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
       for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.length; }
     } finally { reader.releaseLock(); }
   }
-  const backend = (process.env.KOKO_BACKEND_URL ?? "https://koko-backend-production-c887.up.railway.app").replace(/\/$/, "");
+  const backend = (process.env.KOKO_BACKEND_URL ?? "https://api.freereader.io").replace(/\/$/, "");
   const controller = new AbortController();
   const abort = () => controller.abort();
   request.signal.addEventListener("abort", abort, { once: true });

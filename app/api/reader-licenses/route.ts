@@ -8,7 +8,7 @@ function authorization(request: Request): string | null {
 }
 
 async function forward(token: string, code?: string) {
-  const backend = (process.env.KOKO_BACKEND_URL ?? "https://koko-backend-production-c887.up.railway.app").replace(/\/$/, "");
+  const backend = (process.env.KOKO_BACKEND_URL ?? "https://api.freereader.io").replace(/\/$/, "");
   try {
     const response = await fetch(`${backend}/api/v1/freereader/licenses${code ? "/redeem" : ""}`, {
       method: code ? "POST" : "GET", cache: "no-store", signal: AbortSignal.timeout(15_000),

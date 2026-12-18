@@ -2,7 +2,7 @@ import { telemetryContext } from "./telemetry";
 import type { EnhancedPlanId } from "./enhanced";
 
 const API_BASE = (process.env.NEXT_PUBLIC_KOKO_BACKEND_URL
-  ?? "https://koko-backend-production-c887.up.railway.app").replace(/\/$/, "");
+  ?? "https://api.freereader.io").replace(/\/$/, "");
 
 export interface UsageSummary {
   plan: "free" | "pro" | "premium" | EnhancedPlanId;

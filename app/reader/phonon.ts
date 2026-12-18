@@ -1,7 +1,7 @@
 // Phonon voices and their quota live on the account, shared with the iOS reader.
 import { phononSampleUrl } from "./phononSamples";
 const API_BASE = (process.env.NEXT_PUBLIC_KOKO_BACKEND_URL
-  ?? "https://koko-backend-production-c887.up.railway.app").replace(/\/$/, "");
+  ?? "https://api.freereader.io").replace(/\/$/, "");
 
 export interface PhononVoice {
   id: string;

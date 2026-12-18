@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 export async function GET() {
-  const backend = (process.env.KOKO_BACKEND_URL ?? "https://koko-backend-production-c887.up.railway.app").replace(/\/$/, "");
+  const backend = (process.env.KOKO_BACKEND_URL ?? "https://api.freereader.io").replace(/\/$/, "");
   try {
     const response = await fetch(`${backend}/api/v1/freereader/phonon/catalog`, { next: { revalidate: 300 },
       signal: AbortSignal.timeout(10_000) });

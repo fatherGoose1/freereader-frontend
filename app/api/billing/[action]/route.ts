@@ -16,7 +16,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
   if (action === "checkout" && (!body || typeof body.plan !== "string" || !PLANS.has(body.plan))) {
     return NextResponse.json({ error: "invalid_plan" }, { status: 400 });
   }
-  const backend = (process.env.KOKO_BACKEND_URL ?? "https://koko-backend-production-c887.up.railway.app").replace(/\/$/, "");
+  const backend = (process.env.KOKO_BACKEND_URL ?? "https://api.freereader.io").replace(/\/$/, "");
   try {
     const response = await fetch(`${backend}/api/v1/freereader/billing/${action}`, {
       method: "POST", cache: "no-store", signal: AbortSignal.timeout(30_000),

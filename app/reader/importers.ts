@@ -321,6 +321,14 @@ function looksLikeMarkdown(text: string): boolean {
   return listLines.length >= 3;
 }
 
+// A feed may contain literal markup, even after stripping HTML on the server.
+// Keep it as text throughout, including for short or headline-only posts.
+export function parseSubscriptionText(text: string, title: string): ParsedBook {
+  const builder = new BookBuilder();
+  for (const line of text.split(/\n+/)) builder.paragraph(line);
+  return requireReadableContent({ title, format: "txt", chapters: [], blocks: builder.blocks });
+}
+
 export function parsePastedText(text: string, fallbackTitle: string): ParsedBook {
   const trimmed = text.trim();
   const parsed = looksLikeHtml(trimmed)

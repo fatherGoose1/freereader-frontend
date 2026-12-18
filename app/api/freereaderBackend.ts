@@ -8,7 +8,7 @@ export interface FreeReaderBackendConfig {
 
 export function freereaderBackendConfig(): FreeReaderBackendConfig | null {
   const url = (process.env.KOKO_BACKEND_URL
-    ?? "https://koko-backend-production-c887.up.railway.app").replace(/\/$/, "");
+    ?? "https://api.freereader.io").replace(/\/$/, "");
   const token = process.env.FREEREADER_TTS_API_TOKEN ?? process.env.PARRYT_API_TOKEN;
   if (!token) return null;
   return { url, token };

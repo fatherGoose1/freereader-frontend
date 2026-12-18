@@ -13,7 +13,7 @@ test("reader LMS proxy rejects unauthenticated and malformed requests before con
   const oversized = await POST(new Request("http://localhost/api/reader-lms/connections/canvas/authorize", {
     method: "POST",
     headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
-    body: "x".repeat(16 * 1024 + 1),
+    body: "x".repeat(256 * 1024 + 1),
   }), params(["connections", "canvas", "authorize"]));
   assert.equal(oversized.status, 413);
   assert.equal(fetch.mock.callCount(), 0);

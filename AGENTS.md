@@ -7,7 +7,6 @@
 
 ## Frontend deployment checks
 
-- `main` normally deploys to Vercel project `flexytech/freereader-frontend` (`www.freereader.io`). The Vercel CLI is authenticated; use `--scope flexytech`.
-- After pushing, check `gh api repos/fatherGoose1/freereader-frontend/commits/<sha>/status --jq '{state,total_count,statuses}'` and `vercel list freereader-frontend --scope flexytech`. Check the live alias with `vercel inspect https://www.freereader.io --scope flexytech`.
-- A push can reach GitHub without starting a Vercel build (no Vercel status or new deployment). Check the Git connection via `vercel api /v9/projects/freereader-frontend --scope flexytech --raw | jq '{link,gitProviderOptions}'`. GitHub's repo hooks list may be empty for the GitHub App integration; the installation endpoint requires app authentication.
-- To deploy a missed push from the **committed Git SHA** without including uncommitted local files, use `jq -n --arg sha '<full-sha>' '{name:"freereader-frontend",project:"prj_C2ele0s1gqY73hGnki4HaYebx7wd",target:"production",gitSource:{type:"github",ref:"main",repoId:1356426519,sha:$sha}}' | vercel api /v13/deployments --scope flexytech -X POST --input -`. Verify the returned deployment reaches `READY` and `vercel inspect https://www.freereader.io --scope flexytech` points to it.
+- The frontend is hosted on Railway service `freereader-frontend` (`www.freereader.io`). Vercel is no longer used; do not use the Vercel CLI or Vercel project.
+- Deploy by committing and pushing changes to `main`; do not deploy with the Railway CLI.
+- After pushing, check the Railway commit status with `gh api repos/fatherGoose1/freereader-frontend/commits/<sha>/status --jq '{state,total_count,statuses}'`. Confirm the `FreeReader - freereader-frontend` Railway status succeeds and `https://www.freereader.io` is serving the new deployment. If the status is missing or failed, inspect the Railway service directly.

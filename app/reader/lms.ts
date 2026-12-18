@@ -9,12 +9,14 @@ import type { LibraryBook, LibraryFolder } from "./types";
 
 const API = "/api/reader-lms";
 
-export type LmsProvider = "google_classroom" | "canvas" | "google_drive";
-export const LMS_PROVIDERS: LmsProvider[] = ["google_drive"];
+export type LmsProvider = "google_classroom" | "canvas" | "google_drive" | "dropbox" | "onedrive";
+export const LMS_PROVIDERS: LmsProvider[] = ["google_drive", "dropbox", "onedrive"];
 export const LMS_LABELS: Record<LmsProvider, string> = {
   google_classroom: "Google Classroom",
   canvas: "Canvas LMS",
   google_drive: "Google Drive",
+  dropbox: "Dropbox",
+  onedrive: "Microsoft OneDrive",
 };
 
 export type LmsFolder = {
@@ -51,6 +53,8 @@ export type LmsConnection = {
   watchFolderId?: string | null;
   watchFolderName?: string | null;
   watchedFileIds?: string[] | null;
+  watchedFiles?: LmsSelectedFile[];
+  accountType?: "personal" | "organization";
   scopeMode?: "file" | "readonly";
   status: "connected" | "error" | string;
   lastError?: string | null;
@@ -58,10 +62,42 @@ export type LmsConnection = {
   connectedAt?: string | null;
 };
 
+export type LmsSelectedFile = {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  updatedAt?: string | null;
+};
+
 export type LmsConnectionsResponse = {
   connections: LmsConnection[];
   available: Record<LmsProvider, boolean>;
   canvasDefaultUrl?: string | null;
+  dropboxAppKey?: string | null;
+  oneDriveClientId?: string | null;
+};
+
+export type DropboxSelectionInput = {
+  id: string;
+  name: string;
+  size: number;
+  link: string;
+};
+
+export type OneDriveSessionInput = {
+  accountType: "personal" | "organization";
+  accountLabel: string;
+  accessToken: string;
+  expiresIn: number;
+};
+
+export type OneDriveSelectionInput = {
+  id: string;
+  driveId: string;
+  endpoint?: string;
+  name: string;
+  size: number;
 };
 
 export type LmsDriveBrowseItem = {
@@ -206,6 +242,77 @@ export async function disconnectLms(token: string, provider: LmsProvider): Promi
   await api(`/connections/${provider}`, token, { method: "DELETE" });
 }
 
+function selectedConnection(result: { connection?: LmsConnection } | null | undefined, provider: LmsProvider): LmsConnection {
+  if (!result?.connection || typeof result.connection !== "object" || result.connection.provider !== provider) {
+    throw new LmsError("invalid_lms_tree", 502);
+  }
+  return result.connection;
+}
+
+export async function registerDropboxSelection(
+  token: string,
+  items: DropboxSelectionInput[],
+  signal?: AbortSignal,
+): Promise<LmsConnection> {
+  const result = await api<{ connection?: LmsConnection }>("/connections/dropbox/selection", token, {
+    method: "POST",
+    signal,
+    body: JSON.stringify({ items }),
+  });
+  return selectedConnection(result, "dropbox");
+}
+
+export async function registerOneDriveSession(
+  token: string,
+  session: OneDriveSessionInput,
+  signal?: AbortSignal,
+): Promise<LmsConnection> {
+  const result = await api<{ connection?: LmsConnection }>("/connections/onedrive/session", token, {
+    method: "POST",
+    signal,
+    body: JSON.stringify(session),
+  });
+  return selectedConnection(result, "onedrive");
+}
+
+export async function registerOneDriveSelection(
+  token: string,
+  selection: { items: OneDriveSelectionInput[]; accessToken?: string; expiresIn?: number },
+  signal?: AbortSignal,
+): Promise<LmsConnection> {
+  const result = await api<{ connection?: LmsConnection }>("/connections/onedrive/selection", token, {
+    method: "POST",
+    signal,
+    body: JSON.stringify(selection),
+  });
+  return selectedConnection(result, "onedrive");
+}
+
+export function lmsImportErrorMessage(provider: LmsProvider, code: string): string {
+  const label = LMS_LABELS[provider];
+  if (code === "file_too_large") return `A ${label} file is larger than the 100 MB import limit.`;
+  if (code === "unsupported_file") return `A ${label} file type can't be read in FreeReader.`;
+  if (code === "no_readable_text") return "No readable text found. Scanned PDFs need OCR first.";
+  if (code === "link_expired") return "Dropbox file links expired. Choose the files again.";
+  if (code === "reconnect_required") {
+    return provider === "onedrive"
+      ? "Your Microsoft OneDrive session expired. Disconnect and reconnect Microsoft OneDrive to continue."
+      : `Reconnect ${label} to continue.`;
+  }
+  if (code === "provider_access_denied") {
+    return provider === "onedrive"
+      ? "Microsoft OneDrive permissions weren't granted. Try connecting again."
+      : `Access to ${label} was denied.`;
+  }
+  if (code === "empty_file") return "A selected document is empty.";
+  if (code === "storage_failed") return "Couldn't save a document. Check your browser storage.";
+  if (code === "parse_failed") return "A selected document couldn't be parsed.";
+  if (code === "download_failed") return `Couldn't download a ${label} file. Try again.`;
+  if (code === "provider_not_configured" || code === "lms_not_configured") return `${label} isn't configured on this server.`;
+  if (code === "not_connected") return `Connect ${label} first.`;
+  return `Couldn't import a ${label} file. Try again.`;
+}
+
 export async function setLmsDriveItem(token: string, item: string, signal?: AbortSignal) {
   const result = await api<{ connection?: LmsConnection; file?: LmsFile }>("/connections/google_drive/folder", token, {
     method: "PUT",
@@ -296,12 +403,22 @@ export function lmsSourceIdentifier(provider: LmsProvider, file: Pick<LmsFile, "
   return `lms:${provider}:${file.key}`;
 }
 
+export type LmsFileSyncEvent = {
+  kind: "imported" | "updated" | "failed";
+  file?: LmsFile;
+  book?: LibraryBook;
+  errorCode?: string;
+  errorStage?: "download" | "conversion";
+  durationSeconds: number;
+};
+
 export async function syncLmsProvider(
   token: string,
   ownerId: string,
   provider: LmsProvider,
   hooks: { onProgress?: (progress: LmsSyncProgress) => void; signal?: AbortSignal;
-    selectedFile?: LmsFile; selectedFiles?: LmsFile[]; isOpen?: (id: string) => boolean } = {},
+    selectedFile?: LmsFile; selectedFiles?: LmsFile[]; isOpen?: (id: string) => boolean;
+    onFile?: (event: LmsFileSyncEvent) => void } = {},
 ): Promise<LmsSyncResult> {
   hooks.onProgress?.({ provider, phase: "listing", index: 0, total: 0 });
   const { signal } = hooks;
@@ -313,7 +430,8 @@ export async function syncLmsProvider(
   const [{ books: existingBooks, folders: localFolders }, originals] = await Promise.all([
     listReaderLibrary(ownerId), nativeSourceIds(),
   ]);
-  const ownership = provider === "google_drive" ? { driveOwnerId: ownerId } : {};
+  const cloudProvider = provider === "google_drive" || provider === "dropbox" || provider === "onedrive";
+  const ownership = cloudProvider ? { driveOwnerId: ownerId } : {};
   const foldersById = new Map(localFolders.map((folder) => [folder.id, folder]));
   const treeFolders = new Map<string, LmsFolder>();
   for (const folder of tree.folders) {
@@ -373,15 +491,20 @@ export async function syncLmsProvider(
   const total = tree.files.length;
   for (const [offset, file] of tree.files.entries()) {
     signal?.throwIfAborted();
+    const fileStarted = Date.now();
     const index = offset + 1;
     if (!file || typeof file.key !== "string" || typeof file.name !== "string"
       || typeof file.downloadId !== "string" || !file.downloadId) {
       failed += 1;
+      hooks.onFile?.({ kind: "failed", file, errorCode: "invalid_file_id", errorStage: "conversion",
+        durationSeconds: (Date.now() - fileStarted) / 1000 });
       continue;
     }
     const parentId = folderIdByKey.get(file.folderKey) ?? rootId;
     if (!parentId) {
       failed += 1;
+      hooks.onFile?.({ kind: "failed", file, errorCode: "storage_failed", errorStage: "conversion",
+        durationSeconds: (Date.now() - fileStarted) / 1000 });
       continue;
     }
     const sourceIdentifier = lmsSourceIdentifier(provider, file);
@@ -395,7 +518,7 @@ export async function syncLmsProvider(
       if (hooks.isOpen?.(existing.id)) continue; // Never overwrite a live playback cursor.
       if (!changed) {
         const move = existing.parentId !== parentId && !selection;
-        if (move || (provider === "google_drive" && !existing.driveOwnerId)) {
+        if (move || (cloudProvider && !existing.driveOwnerId)) {
           const moved: LibraryBook = { ...existing, ...ownership, parentId: move ? parentId : existing.parentId,
             updatedAt: new Date().toISOString() };
           await saveBook(moved);
@@ -410,14 +533,19 @@ export async function syncLmsProvider(
     hooks.onProgress?.({ provider, phase: "download", index, total, name: file.name });
     let downloaded: File;
     let parsed;
+    let errorStage: "download" | "conversion" = "download";
     try {
       downloaded = await downloadLmsFile(token, provider, file, signal);
+      errorStage = "conversion";
       parsed = await parseFile(downloaded);
     } catch (error) {
       signal?.throwIfAborted();
       if (error instanceof LmsError && error.status === 401) throw error;
-      failures.set(file.downloadId, error instanceof Error && "code" in error ? String(error.code) : "parse_failed");
+      const code = error instanceof Error && "code" in error ? String(error.code) : "parse_failed";
+      failures.set(file.downloadId, code);
       failed += 1;
+      hooks.onFile?.({ kind: "failed", file, errorCode: code, errorStage,
+        durationSeconds: (Date.now() - fileStarted) / 1000 });
       continue;
     }
     if (existing && hooks.isOpen?.(existing.id)) continue;
@@ -450,6 +578,8 @@ export async function syncLmsProvider(
     existingBySource.set(sourceIdentifier, book);
     savedIds.add(file.downloadId);
     if (existing) updated++; else imported++;
+    hooks.onFile?.({ kind: existing ? "updated" : "imported", file, book,
+      durationSeconds: (Date.now() - fileStarted) / 1000 });
     hooks.onProgress?.({ provider, phase: "import", index, total, name: file.name });
   }
   return {

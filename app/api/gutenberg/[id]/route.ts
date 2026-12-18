@@ -12,7 +12,7 @@ export async function GET(
   }
 
   const backend = process.env.KOKO_BACKEND_URL
-    ?? "https://koko-backend-production-c887.up.railway.app";
+    ?? "https://api.freereader.io";
   const token = process.env.PARRYT_API_TOKEN;
   if (!token) {
     return NextResponse.json({ error: "Gutenberg downloads are not configured" }, { status: 503 });

@@ -38,7 +38,7 @@ const samples: Record<SpeechLanguage, string> = {
   vi: "Xin chào. Đây là giọng của tôi khi kể câu chuyện của bạn.",
 };
 
-const backend = (process.env.KOKO_BACKEND_URL ?? "https://koko-backend-production-c887.up.railway.app").replace(/\/$/, "");
+const backend = (process.env.KOKO_BACKEND_URL ?? "https://api.freereader.io").replace(/\/$/, "");
 const token = process.env.FREEREADER_TTS_API_TOKEN ?? process.env.PARRYT_API_TOKEN;
 if (!token) throw new Error("Set FREEREADER_TTS_API_TOKEN to generate voice previews.");
 

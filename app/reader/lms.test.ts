@@ -290,6 +290,52 @@ test("individual Drive files sit at the Google Drive root and update when change
   assert.equal(updated.position.speed, 1.25);
 });
 
+test("Drive sync exposes file import, update, and failure hooks", async (t) => {
+  const ownerId = crypto.randomUUID();
+  let updatedAt = "2026-01-01T00:00:00Z";
+  let body = prose;
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const path = String(input);
+    if (path === "/api/reader-lms/connections/google_drive/tree") {
+      return Response.json(tree([
+        { key: "file:good", name: "Good.txt", mimeType: "text/plain", size: body.length,
+          folderKey: "root", downloadId: "good", updatedAt },
+        { key: "file:bad", name: "Bad.pdf", mimeType: "application/pdf", size: 10,
+          folderKey: "root", downloadId: "bad", updatedAt },
+      ], [{ key: "root", name: "Google Drive", parentKey: null }], "google_drive"));
+    }
+    if (path.endsWith("/files/good/download")) {
+      return new Response(body, { headers: { "Content-Type": "text/plain" } });
+    }
+    if (path.endsWith("/files/bad/download")) {
+      return Response.json({ error: "provider_not_found" }, { status: 404 });
+    }
+    throw new Error(`Unexpected LMS request: ${path}`);
+  });
+
+  const events: Array<{ kind: string; code?: string; stage?: string; bookId?: string }> = [];
+  const first = await syncLmsProvider("token", ownerId, "google_drive", {
+    onFile: (event) => events.push({ kind: event.kind, code: event.errorCode,
+      stage: event.errorStage, bookId: event.book?.id }),
+  });
+  assert.equal(first.imported, 1);
+  assert.equal(first.failed, 1);
+  assert.deepEqual(events.map((event) => event.kind), ["imported", "failed"]);
+  assert.match(events[0].bookId ?? "", /^[0-9a-f-]{36}$/);
+  assert.equal(events[1].code, "provider_not_found");
+  assert.equal(events[1].stage, "download");
+
+  events.length = 0;
+  updatedAt = "2026-02-01T00:00:00Z";
+  body = "Updated file content that should replace the previous Drive reading document.";
+  const second = await syncLmsProvider("token", ownerId, "google_drive", {
+    onFile: (event) => events.push({ kind: event.kind, code: event.errorCode,
+      stage: event.errorStage, bookId: event.book?.id }),
+  });
+  assert.equal(second.updated, 1);
+  assert.deepEqual(events.filter((event) => event.kind === "updated").map((event) => event.bookId), [events[0].bookId]);
+});
+
 test("picker-selected Drive files import together without listing the full tree", async (t) => {
   const ownerId = crypto.randomUUID();
   const downloads: string[] = [];

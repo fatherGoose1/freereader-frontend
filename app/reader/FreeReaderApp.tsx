@@ -4,7 +4,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import dynamic from "next/dynamic";
 import { browseGutenberg, downloadGutenbergBook, gutenbergDetails, gutenbergLanguageName, type GutenbergDetails } from "./gutenberg";
 import { isPausedArchiveUrl } from "./pausedSources";
-import { chunkText, parseFile, parsePastedText, parseWebLink, urlFileTypeHint } from "./importers";
+import { chunkText, parseFile, parsePastedText, parseSubscriptionText, parseWebLink, urlFileTypeHint } from "./importers";
+import { allItems, license, type Article, type Source } from "./subscriptions";
 import { READING_CHUNK_REVISION, rechunkPdfBook } from "./readingChunks";
 import { PDF_NARRATION_REVISION, pdfTextFingerprint, refreshPdfNarration } from "./pdfNarration";
 import { asImportError, failureCategory, importFailureProperties, ImportError, type ImportFileType, type ImportStage } from "./importErrors";
@@ -66,11 +67,17 @@ import { paginateLibrary } from "./libraryPagination";
 import { libraryTimeRemaining } from "./libraryReadingTime";
 import { prepareCoverArt } from "./coverArt";
 import { matchWordTimings, wordAtTime, type SpokenWord, type TimedSpokenWord, type WordTiming } from "./spokenWord";
-import { disconnectLms, fetchLmsConnections, LMS_LABELS, LmsError, setLmsDriveItem,
+import { disconnectLms, fetchLmsConnections, LMS_LABELS, LmsError, lmsImportErrorMessage,
+  registerDropboxSelection, registerOneDriveSelection, registerOneDriveSession, setLmsDriveItem,
   startLmsAuthorization, startLmsDrivePick, syncLmsProvider,
   type LmsConnectionsResponse, type LmsFile, type LmsProvider } from "./lms";
-import { DRIVE_SOURCE, folderFileCounts, listReaderLibrary } from "./driveLibrary";
+import { cloudProviderForSourceIdentifier, folderFileCounts, isCloudSourceIdentifier, listReaderLibrary } from "./driveLibrary";
 import DrivePicker, { DriveLogo, FileCount } from "./DrivePicker";
+import CloudPicker, { DropboxLogo, OneDriveLogo } from "./CloudPicker";
+import { chooseDropboxFiles, loadDropboxChooser } from "./dropboxChooser";
+import { CloudImportError } from "./cloudImport";
+import { connectOneDrive as connectOneDriveAccount, currentOneDriveSession, forgetOneDriveSession,
+  getOneDriveRetrievalToken, openOneDrivePicker, prepareOneDrive, restoreOneDriveSession } from "./oneDrivePicker";
 import ContinuousReader from "./ContinuousReader";
 import ReadingSettingsPopover from "./ReadingSettingsPopover";
 import { prepareReading, nextReadingBlock, readingOptions, readingWordTimings, readingTextFingerprint, type ReadingOptions, type TextExclusion, type ReadingPassage } from "./readingOptions";
@@ -79,9 +86,10 @@ import { ACCOUNT_PREFERENCES_FIELD, DEFAULT_READER_PREFERENCES, parseReaderPrefe
   preferredVoiceForBook, readReaderPreferences, saveReaderPreferences, withWordHighlighting, wordHighlightingEnabled, type ReaderPreferences } from "./readerPreferences";
 
 const NativeDocumentReader = dynamic(() => import("./NativeDocumentReader"), { ssr: false });
+const Subscriptions = dynamic(() => import("./SubscriptionsView"), { ssr: false });
 type ReadingView = "native" | "ereader";
 
-type Panel = "voice" | "voicePicker" | "clone" | "font" | "readingSettings" | "url" | "gutenberg" | "freeBooks" | "folder" | "deleteFolder" | "add" | "paste" | "lms" | null;
+type Panel = "voice" | "voicePicker" | "clone" | "font" | "readingSettings" | "url" | "gutenberg" | "freeBooks" | "folder" | "deleteFolder" | "add" | "paste" | "lms" | "dropbox" | "onedrive" | null;
 // Backend English synthesis is batched: several short passages share one round trip.
 const BATCH_MAX_BLOCKS = 2;
 const BATCH_MAX_CHARS = 1200;
@@ -123,8 +131,96 @@ const gutenbergCategories = [
   [638, "Sci-Fi & Fantasy"], [636, "Young Readers"], [643, "Biographies"], [637, "Poetry"],
 ] as const;
 
+const DRIVE_ERROR_CODES = new Set([
+  "access_denied", "account_mismatch", "oauth_failed", "invalid_state", "no_files_selected",
+  "not_connected", "picker_unavailable", "file_limit_reached", "folder_unavailable",
+  "invalid_folder", "folder_import_unavailable", "browse_unavailable", "unsupported_file",
+  "file_too_large", "storage_failed", "no_readable_text", "parse_failed", "download_failed",
+  "empty_file", "invalid_file_id", "invalid_authorization_url", "invalid_drive_listing",
+  "invalid_lms_tree", "invalid_instance_url", "lms_not_configured", "lms_unavailable",
+  "provider_not_configured", "provider_unavailable", "provider_access_denied",
+  "provider_not_found", "provider_request_failed", "provider_invalid_response",
+  "reconnect_required", "partial_import", "sync_failed", "import_unknown",
+  "no_supported_files", "link_expired",
+]);
+
+function driveTelemetryErrorCode(code: string, fallback: string): string {
+  return DRIVE_ERROR_CODES.has(code) ? code : fallback;
+}
+
+function driveTelemetryErrorCategory(code: string, context: "connection" | "picker" | "import" = "import"): string {
+  if (context === "connection") {
+    if (code === "access_denied" || code === "account_mismatch") return "permission_denied";
+    if (["provider_not_configured", "lms_not_configured", "provider_unavailable", "not_connected"].includes(code)) return "unavailable";
+    return "unknown";
+  }
+  if (context === "picker") {
+    if (code === "access_denied" || code === "no_files_selected") return "cancelled";
+    if (code === "account_mismatch") return "permission_denied";
+    if (["provider_not_configured", "lms_not_configured", "provider_unavailable", "not_connected", "picker_unavailable", "lms_unavailable"].includes(code)) return "unavailable";
+    return "unknown";
+  }
+  if (code === "reconnect_required" || code === "provider_access_denied") return "permission_denied";
+  if (code === "unsupported_file" || code === "no_supported_files") return "unsupported";
+  if (code === "file_too_large") return "file_too_large";
+  if (code === "storage_failed") return "storage";
+  if (code === "no_readable_text") return "no_text";
+  if (["download_failed", "provider_unavailable", "provider_request_failed", "lms_unavailable",
+    "provider_not_found", "provider_not_configured", "lms_not_configured", "folder_unavailable",
+    "invalid_folder", "folder_import_unavailable", "browse_unavailable", "picker_unavailable",
+    "not_connected", "link_expired"].includes(code)) return "unavailable";
+  if (["parse_failed", "empty_file", "invalid_file_id", "invalid_authorization_url", "invalid_state",
+    "provider_invalid_response", "invalid_drive_listing", "invalid_lms_tree", "invalid_instance_url"].includes(code)) return "invalid_content";
+  return "unknown";
+}
+
+type DriveSyncTrigger = "app_entry" | "automatic" | "manual" | "picker_return" | "selection";
+
+function cloudPickerErrorMessage(provider: LmsProvider, error: unknown): string {
+  const label = LMS_LABELS[provider];
+  if (error instanceof CloudImportError) {
+    switch (error.code) {
+      case "cancelled": return provider === "onedrive" ? "Microsoft sign-in was cancelled." : "Selection was cancelled.";
+      case "popup_blocked": return "Allow popups for FreeReader and try again.";
+      case "unsupported_browser": return provider === "dropbox"
+        ? "Dropbox file chooser isn't supported in this browser."
+        : "Microsoft OneDrive isn't supported in this browser.";
+      case "admin_consent_required": return "Your organization needs an administrator to approve FreeReader's Microsoft OneDrive read access.";
+      case "consent_required": return "Microsoft needs permission to browse your OneDrive. Click Connect Microsoft OneDrive again and choose Work or school account to allow read-only access.";
+      case "account_mismatch": return error.message;
+      case "permission_denied": return provider === "onedrive"
+        ? "Microsoft OneDrive permissions weren't granted. Try again and allow read-only access."
+        : `Access to ${label} was denied.`;
+      case "session_expired": return "Your Microsoft OneDrive session expired. Disconnect and reconnect Microsoft OneDrive to choose files again.";
+      case "no_supported_files": return `No supported ${label} files were selected. Choose PDF, EPUB, DOCX, TXT, HTML, or Markdown files.`;
+      case "file_too_large": return `A ${label} file is larger than the 100 MB import limit.`;
+      case "provider_unavailable": return `${label} is unavailable right now. Try again.`;
+      case "provider_not_configured": return `${label} isn't configured on this server.`;
+      case "invalid_selection": return "Microsoft OneDrive returned an invalid file selection. Try again.";
+      default: return `Couldn't open ${label} file picker. Try again.`;
+    }
+  }
+  if (error instanceof LmsError) return lmsImportErrorMessage(provider, error.code);
+  return `Couldn't import from ${label}. Try again.`;
+}
+
+function cloudTelemetryCode(code: string): string {
+  if (code === "admin_consent_required" || code === "permission_denied" || code === "consent_required") return "provider_access_denied";
+  if (code === "account_mismatch") return "account_mismatch";
+  if (code === "popup_blocked") return "picker_unavailable";
+  if (code === "unsupported_browser") return "provider_unavailable";
+  if (code === "cancelled") return "access_denied";
+  return driveTelemetryErrorCode(code, "oauth_failed");
+}
+
+function documentSourceProperties(book: LibraryBook): TelemetryProperties {
+  const provider = cloudProviderForSourceIdentifier(book.sourceIdentifier);
+  return provider ? { document_source: provider } : {};
+}
+
 function documentProperties(book: LibraryBook): TelemetryProperties {
   return {
+    ...documentSourceProperties(book),
     document_id: book.id,
     file_type: book.format,
     file_size_bytes: book.size,
@@ -257,6 +353,26 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   const [folderName, setFolderName] = useState("");
   const [folderDeleteError, setFolderDeleteError] = useState("");
   const [librarySearch, setLibrarySearch] = useState("");
+  const [subscriptionsOpen, setSubscriptionsOpen] = useState(false);
+  const [feedFilters, setFeedFilters] = useState(allItems);
+  useEffect(() => {
+    if (managed || initialBook) return;
+    const update = () => setSubscriptionsOpen(window.location.hash === "#subscriptions"
+      || new URLSearchParams(window.location.search).get("view") === "subscriptions");
+    update();
+    window.addEventListener("hashchange", update);
+    return () => window.removeEventListener("hashchange", update);
+  }, [managed, initialBook]);
+
+  function showSubscriptions(open: boolean) {
+    setPanel(null);
+    setSubscriptionsOpen(open);
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("view") === "subscriptions") url.searchParams.delete("view");
+    url.hash = open ? "subscriptions" : "";
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    window.scrollTo(0, 0);
+  }
   const [librarySort, setLibrarySort] = useState("recent");
   const [libraryPage, setLibraryPage] = useState(1);
   const [libraryGridHeight, setLibraryGridHeight] = useState(0);
@@ -336,7 +452,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       setNativeSource(nativeSourceRef.current);
       let preference: string | null = null;
       try { preference = localStorage.getItem(`freereader-view:${selected.id}`); } catch { /* Storage may be restricted. */ }
-      const defaultView = selected.sourceIdentifier?.startsWith(DRIVE_SOURCE) ? "native" : preferencesRef.current.defaultView;
+      const defaultView = isCloudSourceIdentifier(selected.sourceIdentifier) ? "native" : preferencesRef.current.defaultView;
       setReadingView(!source || (preference ?? defaultView) === "ereader" ? "ereader" : "native");
     });
     return () => { cancelled = true; };
@@ -464,7 +580,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       if (nativeSourceRef.current?.bookId === book.id && nativeSourceRef.current.source) {
         let bookView: string | null = null;
         try { bookView = localStorage.getItem(`freereader-view:${book.id}`); } catch { /* Browser storage may be restricted. */ }
-        if (!bookView) setReadingView(book.sourceIdentifier?.startsWith(DRIVE_SOURCE) ? "native" : value.defaultView);
+        if (!bookView) setReadingView(isCloudSourceIdentifier(book.sourceIdentifier) ? "native" : value.defaultView);
       }
     }
   }
@@ -950,6 +1066,15 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   }, [authReady, session?.access_token, session?.user.id, managed]);
 
   useEffect(() => {
+    if (panel !== "onedrive" || !session || !lmsConnections?.oneDriveClientId) return;
+    const clientId = lmsConnections.oneDriveClientId;
+    void prepareOneDrive(clientId);
+    const connection = lmsConnections.connections.find((item) => item.provider === "onedrive");
+    if (!connection || currentOneDriveSession(clientId)) return;
+    void restoreOneDriveSession(clientId, connection.accountLabel);
+  }, [panel, session?.user.id, lmsConnections?.oneDriveClientId, lmsConnections?.connections]);
+
+  useEffect(() => {
     const active = new AbortController();
     driveSession.current = active;
     lmsAutoSyncDone.current = false;
@@ -993,6 +1118,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       return;
     }
     if (info.status === "connected") {
+      recordTelemetry("drive_connection_completed", { source: "google_drive" });
       setLmsError("");
       setLmsNote("Google Drive connected.");
       void refreshLmsConnections(session.access_token);
@@ -1006,9 +1132,27 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       lmsAutoSyncDone.current = true;
       void (async () => {
         await refreshLmsConnections(session.access_token);
-        await syncLmsNow("google_drive", true);
+        await syncLmsNow("google_drive", true, {
+          trigger: "picker_return",
+          selectedCount: info.count ?? undefined,
+        });
       })();
       return;
+    }
+    const errorCode = driveTelemetryErrorCode(info.reason, "oauth_failed");
+    if (info.flow === "pick") {
+      recordTelemetry("drive_picker_failed", {
+        source: "google_drive",
+        error_code: errorCode,
+        error_category: driveTelemetryErrorCategory(errorCode, "picker"),
+        error_stage: "picker",
+      });
+    } else {
+      recordTelemetry("drive_connection_failed", {
+        source: "google_drive",
+        error_code: errorCode,
+        error_category: driveTelemetryErrorCategory(errorCode, "connection"),
+      });
     }
     const messages: Record<string, string> = {
       access_denied: info.flow === "pick" ? "Google Drive file selection was cancelled." : `${label} access was not granted.`,
@@ -1035,7 +1179,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       && Boolean(connection.watchFolderId || (connection.watchedFileIds?.length ?? 0)));
     if (!connected.length) return;
     void (async () => {
-      for (const connection of connected) await syncLmsNow(connection.provider, false);
+      for (const connection of connected) await syncLmsNow(connection.provider, false, { trigger: "app_entry" });
     })();
   }, [managed, authReady, session?.user.id, libraryLoaded, lmsConnections, enhanced, cloudSyncCompleted, usageOwner]);
 
@@ -1047,7 +1191,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     let cancelled = false;
     const poll = () => {
       if (cancelled || document.visibilityState !== "visible" || !lmsAutoSyncDone.current || lmsBusy || syncRunning.current) return;
-      void syncLmsNow("google_drive", false);
+      void syncLmsNow("google_drive", false, { trigger: "automatic" });
     };
     const interval = window.setInterval(poll, 60_000);
     const onVisibility = () => { if (document.visibilityState === "visible") poll(); };
@@ -1073,10 +1217,18 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     }
   }
 
-  async function syncLmsNow(provider: LmsProvider, manual: boolean, selection?: { file?: LmsFile }) {
+  async function syncLmsNow(
+    provider: LmsProvider,
+    manual: boolean,
+    selection?: { file?: LmsFile; trigger?: DriveSyncTrigger; selectedCount?: number },
+  ) {
     if (managed || !session || driveWork.current) return;
     const signal = driveSession.current?.signal;
     if (!signal || signal.aborted) return;
+    const trigger = selection?.trigger ?? (manual ? "manual" : "automatic");
+    const isDrive = provider === "google_drive";
+    const isCloud = provider === "google_drive" || provider === "dropbox" || provider === "onedrive";
+    const started = Date.now();
     let finish!: () => void;
     driveWork.current = new Promise<void>((resolve) => { finish = resolve; });
     if (manual) setLmsSyncing(provider);
@@ -1086,6 +1238,13 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       setLmsNote(`Syncing ${label}…`);
       setMessage(`Checking ${label} for files…`);
     }
+    if (isCloud && trigger !== "automatic") {
+      recordTelemetry("import_started", {
+        source: provider,
+        sync_trigger: trigger,
+        ...(selection?.selectedCount != null ? { selected_count: selection.selectedCount } : {}),
+      });
+    }
     try {
       const result = await syncLmsProvider(session.access_token, session.user.id, provider, {
         signal, selectedFile: selection?.file, isOpen: (id) => selectedRef.current?.id === id,
@@ -1093,6 +1252,30 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
           if (manual && progress.phase === "download" && progress.total > 0) {
             setMessage(`Importing ${label} file ${progress.index} of ${progress.total}: ${progress.name ?? "document"}…`);
           }
+        },
+        onFile: (event) => {
+          if (!isCloud) return;
+          if (event.kind === "failed") {
+            const code = driveTelemetryErrorCode(event.errorCode ?? "parse_failed", "parse_failed");
+            const type = event.file ? fileTypeHint(event.file.name, event.file.mimeType) : "unknown";
+            recordTelemetry("import_failed", {
+              source: provider,
+              ...(type !== "unknown" ? { file_type: type } : {}),
+              error_code: code,
+              error_category: driveTelemetryErrorCategory(code),
+              error_stage: event.errorStage ?? "conversion",
+              duration_seconds: Math.min(Math.max(0, event.durationSeconds), 604800),
+            });
+            return;
+          }
+          if (!event.book) return;
+          const properties = {
+            ...documentProperties(event.book),
+            source: provider,
+            duration_seconds: Math.min(Math.max(0, event.durationSeconds), 604800),
+          };
+          if (event.kind === "updated") recordTelemetry("drive_file_updated", properties);
+          else recordTelemetry("import_completed", properties);
         },
       });
       signal.throwIfAborted();
@@ -1112,16 +1295,47 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
         const summary = additions.length ? `${label}: ${additions.join(", ")}.` : `${label}: no new files.`;
         setMessage(summary);
         setLmsNote(summary);
-        setLmsError("");
+        setLmsError(result.failed && !isDrive
+          ? lmsImportErrorMessage(provider, [...new Set(result.failures.values())][0] ?? "import_failed")
+          : "");
+      }
+      if (isCloud) {
+        const changed = result.imported + result.updated + result.failed > 0;
+        if (changed || trigger === "manual" || trigger === "picker_return") {
+          recordTelemetry("drive_sync_completed", {
+            source: provider,
+            sync_trigger: trigger,
+            imported_count: result.imported,
+            updated_count: result.updated,
+            skipped_count: result.skipped,
+            failed_count: result.failed,
+            provider_skipped_count: result.providerSkipped,
+            duration_seconds: Math.min(Math.max(0, (Date.now() - started) / 1000), 604800),
+          });
+        }
       }
       return result;
     } catch (error) {
       if (signal.aborted) return;
+      const code = error instanceof LmsError ? error.code : "";
+      if (isCloud) {
+        const safeCode = driveTelemetryErrorCode(code, "sync_failed");
+        recordTelemetry("drive_sync_failed", {
+          source: provider,
+          sync_trigger: trigger,
+          error_code: safeCode,
+          error_category: driveTelemetryErrorCategory(safeCode),
+          duration_seconds: Math.min(Math.max(0, (Date.now() - started) / 1000), 604800),
+        });
+      }
       if (manual) {
-        const code = error instanceof LmsError ? error.code : "";
-        const text = code === "reconnect_required"
-          ? `Reconnect ${label} to continue syncing.`
-          : code === "not_connected" ? `${label} is not connected.`
+        const text = isDrive
+          ? code === "reconnect_required"
+            ? `Reconnect ${label} to continue syncing.`
+            : code === "not_connected" ? `${label} is not connected.`
+              : `Couldn't sync ${label} files. Try again.`
+          : code && ["reconnect_required", "provider_access_denied", "not_connected", "provider_not_configured", "lms_not_configured"].includes(code)
+            ? lmsImportErrorMessage(provider, code)
             : `Couldn't sync ${label} files. Try again.`;
         setMessage(text);
         setLmsNote("");
@@ -1142,6 +1356,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     if (!session) { setPanel(null); signIn(); return; }
     if (lmsBusy) return;
     const signal = driveSession.current?.signal;
+    if (provider === "google_drive") recordTelemetry("drive_connection_started", { source: "google_drive" });
     setLmsBusy(true);
     setLmsError("");
     setLmsNote("");
@@ -1153,6 +1368,14 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       if (signal?.aborted) return;
       const code = error instanceof LmsError ? error.code : "";
       const label = LMS_LABELS[provider];
+      if (provider === "google_drive") {
+        const safeCode = driveTelemetryErrorCode(code, "oauth_failed");
+        recordTelemetry("drive_connection_failed", {
+          source: "google_drive",
+          error_code: safeCode,
+          error_category: driveTelemetryErrorCategory(safeCode, "connection"),
+        });
+      }
       setLmsError(code === "provider_not_configured"
         ? `${label} isn't configured on this server.`
         : code === "lms_not_configured" ? "Google Drive connections aren't configured on this server."
@@ -1168,6 +1391,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     setLmsBusy(true);
     setLmsError("");
     setLmsNote("");
+    recordTelemetry("import_picker_opened", { source: "google_drive" });
     try {
       const authUrl = await startLmsDrivePick(session.access_token, signal);
       if (signal?.aborted) return;
@@ -1175,6 +1399,13 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     } catch (error) {
       if (signal?.aborted) return;
       const code = error instanceof LmsError ? error.code : "";
+      const safeCode = driveTelemetryErrorCode(code, "oauth_failed");
+      recordTelemetry("drive_picker_failed", {
+        source: "google_drive",
+        error_code: safeCode,
+        error_category: driveTelemetryErrorCategory(safeCode, "picker"),
+        error_stage: "picker",
+      });
       setLmsError(code === "provider_not_configured" ? "Google Drive isn't configured on this server."
         : code === "not_connected" ? "Connect Google Drive first."
           : code === "picker_unavailable" ? "Reconnect Google Drive to choose files."
@@ -1195,10 +1426,13 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       signal.throwIfAborted();
       const { file, ...connection } = await setLmsDriveItem(session.access_token, itemId, signal);
       signal.throwIfAborted();
-      setLmsConnections((prior) => prior && { ...prior, connections: [connection] });
+      setLmsConnections((prior) => prior && {
+        ...prior,
+        connections: [...prior.connections.filter((item) => item.provider !== "google_drive"), connection],
+      });
       await driveWork.current;
       signal.throwIfAborted();
-      const result = await syncLmsNow("google_drive", false, { file });
+      const result = await syncLmsNow("google_drive", false, { file, trigger: "selection" });
       signal.throwIfAborted();
       if (!result) throw new LmsError("sync_failed", 0);
       if (kind === "file" && !result.savedIds.has(itemId)) {
@@ -1237,9 +1471,18 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       signal.throwIfAborted();
       await disconnectLms(session.access_token, provider);
       signal.throwIfAborted();
+      if (provider === "onedrive") await forgetOneDriveSession();
       setDriveCompleted(new Set());
-      setLmsConnections((prior) => prior && { ...prior, connections: [] });
-      setLmsNote(`${LMS_LABELS[provider]} disconnected. Imported files stay in your library.`);
+      setLmsConnections((prior) => prior && {
+        ...prior,
+        connections: prior.connections.filter((item) => item.provider !== provider),
+      });
+      if (provider === "google_drive" || provider === "dropbox" || provider === "onedrive") {
+        recordTelemetry("drive_disconnected", { source: provider });
+      }
+      setLmsNote(provider === "dropbox"
+        ? "Dropbox selection cleared. Imported files stay in your library."
+        : `${LMS_LABELS[provider]} disconnected. Imported files stay in your library.`);
     } catch {
       if (!signal.aborted) setLmsError("Couldn't disconnect this account. Try again.");
     } finally {
@@ -1254,8 +1497,176 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     if (session) void refreshLmsConnections(session.access_token);
   }
 
+  function openCloudDialog(provider: "dropbox" | "onedrive") {
+    setLmsError("");
+    setLmsNote("");
+    setDriveCompleted(new Set());
+    setPanel(provider);
+    if (session) void refreshLmsConnections(session.access_token);
+  }
+
+  async function connectOneDriveProvider(accountType: "personal" | "organization") {
+    if (!session) { setPanel(null); signIn(); return; }
+    if (lmsBusy) return;
+    const signal = driveSession.current?.signal;
+    const clientId = lmsConnections?.oneDriveClientId;
+    if (!clientId) {
+      setLmsNote("");
+      setLmsError("Microsoft OneDrive isn't configured on this server.");
+      return;
+    }
+    setLmsBusy(true);
+    setLmsError("");
+    setLmsNote("Connecting Microsoft OneDrive…");
+    recordTelemetry("drive_connection_started", { source: "onedrive" });
+    try {
+      const connected = await connectOneDriveAccount(clientId, accountType);
+      if (signal?.aborted) return;
+      const connection = await registerOneDriveSession(session.access_token, {
+        accountType: connected.session.accountType,
+        accountLabel: connected.session.accountLabel,
+        accessToken: connected.retrievalToken.accessToken,
+        expiresIn: connected.retrievalToken.expiresIn,
+      }, signal);
+      if (signal?.aborted) return;
+      setLmsConnections((prior) => prior && {
+        ...prior,
+        connections: [...prior.connections.filter((item) => item.provider !== "onedrive"), connection],
+      });
+      setLmsNote("Microsoft OneDrive connected. Choose files to import.");
+      recordTelemetry("drive_connection_completed", { source: "onedrive" });
+    } catch (error) {
+      if (signal?.aborted) return;
+      if (error instanceof CloudImportError && error.code === "cancelled") {
+        setLmsNote("Microsoft sign-in was cancelled.");
+        setLmsError("");
+        return;
+      }
+      const code = error instanceof CloudImportError ? error.code : error instanceof LmsError ? error.code : "oauth_failed";
+      const safeCode = cloudTelemetryCode(code);
+      recordTelemetry("drive_connection_failed", {
+        source: "onedrive",
+        error_code: safeCode,
+        error_category: driveTelemetryErrorCategory(safeCode, "connection"),
+      });
+      setLmsNote("");
+      setLmsError(cloudPickerErrorMessage("onedrive", error));
+    } finally {
+      if (!signal?.aborted) setLmsBusy(false);
+    }
+  }
+
+  async function pickDropboxFiles() {
+    if (!session) { setPanel(null); signIn(); return; }
+    if (lmsBusy) return;
+    const signal = driveSession.current?.signal;
+    const appKey = lmsConnections?.dropboxAppKey;
+    if (!appKey) {
+      setLmsNote("");
+      setLmsError("Dropbox isn't configured on this server.");
+      return;
+    }
+    setLmsBusy(true);
+    setLmsError("");
+    setLmsNote("");
+    recordTelemetry("import_picker_opened", { source: "dropbox" });
+    try {
+      const api = await loadDropboxChooser(appKey);
+      if (signal?.aborted) return;
+      const files = await chooseDropboxFiles(api);
+      if (signal?.aborted) return;
+      if (!files) {
+        setLmsNote("Dropbox file selection was cancelled.");
+        return;
+      }
+      const connection = await registerDropboxSelection(session.access_token, files, signal);
+      if (signal?.aborted) return;
+      setLmsConnections((prior) => prior && {
+        ...prior,
+        connections: [...prior.connections.filter((item) => item.provider !== "dropbox"), connection],
+      });
+      setLmsNote(`Importing ${files.length} selected Dropbox ${files.length === 1 ? "file" : "files"}…`);
+      const result = await syncLmsNow("dropbox", true, { trigger: "selection", selectedCount: files.length });
+      if (result) setDriveCompleted((prior) => new Set([...prior, ...result.savedIds]));
+    } catch (error) {
+      if (signal?.aborted) return;
+      const code = error instanceof CloudImportError ? error.code : error instanceof LmsError ? error.code : "picker_failed";
+      const safeCode = cloudTelemetryCode(code);
+      recordTelemetry("drive_picker_failed", {
+        source: "dropbox",
+        error_code: safeCode,
+        error_category: driveTelemetryErrorCategory(safeCode, "picker"),
+        error_stage: "picker",
+      });
+      setLmsNote("");
+      setLmsError(cloudPickerErrorMessage("dropbox", error));
+    } finally {
+      if (!signal?.aborted) setLmsBusy(false);
+    }
+  }
+
+  async function pickOneDriveFiles() {
+    if (!session) { setPanel(null); signIn(); return; }
+    if (lmsBusy) return;
+    const signal = driveSession.current?.signal;
+    const clientId = lmsConnections?.oneDriveClientId;
+    if (!clientId) {
+      setLmsNote("");
+      setLmsError("Microsoft OneDrive isn't configured on this server.");
+      return;
+    }
+    setLmsBusy(true);
+    setLmsError("");
+    setLmsNote("");
+    recordTelemetry("import_picker_opened", { source: "onedrive" });
+    try {
+      const preferredLabel = lmsConnections.connections.find((item) => item.provider === "onedrive")?.accountLabel;
+      const active = currentOneDriveSession(clientId);
+      const pickerPromise = active ? openOneDrivePicker(active) : null;
+      const oneDriveSession = active ?? await restoreOneDriveSession(clientId, preferredLabel);
+      if (signal?.aborted) return;
+      if (!oneDriveSession) throw new CloudImportError("session_expired", "Your Microsoft session expired. Connect Microsoft OneDrive again.");
+      const files = await (pickerPromise ?? openOneDrivePicker(oneDriveSession));
+      if (signal?.aborted) return;
+      if (!files) {
+        setLmsNote("Microsoft OneDrive file selection was cancelled.");
+        return;
+      }
+      const retrieval = await getOneDriveRetrievalToken(clientId);
+      if (signal?.aborted) return;
+      const connection = await registerOneDriveSelection(session.access_token, {
+        items: files,
+        accessToken: retrieval.accessToken,
+        expiresIn: retrieval.expiresIn,
+      }, signal);
+      if (signal?.aborted) return;
+      setLmsConnections((prior) => prior && {
+        ...prior,
+        connections: [...prior.connections.filter((item) => item.provider !== "onedrive"), connection],
+      });
+      setLmsNote(`Importing ${files.length} selected OneDrive ${files.length === 1 ? "file" : "files"}…`);
+      const result = await syncLmsNow("onedrive", true, { trigger: "selection", selectedCount: files.length });
+      if (result) setDriveCompleted((prior) => new Set([...prior, ...result.savedIds]));
+    } catch (error) {
+      if (signal?.aborted) return;
+      const code = error instanceof CloudImportError ? error.code : error instanceof LmsError ? error.code : "picker_failed";
+      const safeCode = cloudTelemetryCode(code);
+      recordTelemetry("drive_picker_failed", {
+        source: "onedrive",
+        error_code: safeCode,
+        error_category: driveTelemetryErrorCategory(safeCode, "picker"),
+        error_stage: "picker",
+      });
+      setLmsNote("");
+      setLmsError(cloudPickerErrorMessage("onedrive", error));
+    } finally {
+      if (!signal?.aborted) setLmsBusy(false);
+    }
+  }
+
   async function signOut() {
     try { sessionStorage.removeItem(GOLD_OFFER_PENDING_KEY); } catch { /* Storage may be unavailable. */ }
+    await forgetOneDriveSession();
     const { error } = await supabaseClient()!.auth.signOut();
     if (error) setMessage("Could not sign out. Try again.");
   }
@@ -1290,7 +1701,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider,
-        options: { redirectTo: `${window.location.origin}/reader/audiobooks${goldOfferActive === "christmas" ? "?offer=christmas" : ""}` },
+        options: { redirectTo: `${window.location.origin}/reader/audiobooks${goldOfferActive === "christmas" ? "?offer=christmas" : subscriptionsOpen ? "?view=subscriptions" : ""}` },
       });
       if (error) throw error;
     } catch {
@@ -1425,7 +1836,8 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     let current = true;
     setLibraryLoaded(false);
     setBooks([]); setFolders([]); setActiveFolderId(null); setOrganizingBook(null);
-    if (selectedRef.current?.sourceIdentifier?.startsWith(DRIVE_SOURCE)) {
+    setFeedFilters(allItems);
+    if (isCloudSourceIdentifier(selectedRef.current?.sourceIdentifier) || selectedRef.current?.sourceIdentifier?.startsWith("feed:")) {
       resetPlayback();
       selectedRef.current = null;
       setSelected(null);
@@ -1543,6 +1955,23 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     } finally {
       setBusy(false);
     }
+  }
+
+  async function openSubscription(item: Article, source: Source, text: string, signal: AbortSignal) {
+    if (!session || !libraryLoaded) throw new Error("Your library is still loading. Try again in a moment.");
+    const identifier = `feed:${item.id}`;
+    const existing = books.find((book) => book.sourceIdentifier === identifier && book.driveOwnerId === session.user.id);
+    signal.throwIfAborted();
+    if (existing) return openBook(existing);
+    const parsed = parseSubscriptionText(text, item.title);
+    const book = makeBook({ ...parsed, author: item.author || source.title }, source.title, new Blob([text]).size, identifier);
+    book.driveOwnerId = session.user.id;
+    book.sourceUrl = item.url ?? undefined;
+    await saveBook(book);
+    signal.throwIfAborted();
+    libraryChanged();
+    setBooks((current) => [book, ...current]);
+    await openBook(book);
   }
 
   async function importUrl(rawUrl = url) {
@@ -2103,6 +2532,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       if (!playedBooks.current.has(book.id)) {
         playedBooks.current.add(book.id);
         recordTelemetry("playback_first_started", {
+          ...documentSourceProperties(book),
           document_id: book.id,
           block_index: index,
           offset_seconds: offset,
@@ -2121,6 +2551,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
         const selectedVoice = voiceForLanguage(voice, language);
         const model = info.model;
         recordTelemetry("first_playable_audio", {
+          ...documentSourceProperties(book),
           document_id: book.id,
           model,
           ...(info.provider && { engine: info.provider === "Server" ? "server" : `onnxruntime_${info.provider.toLowerCase()}` }),
@@ -2519,6 +2950,9 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     && spoken.index === selected.blocks[selected.position.blockIndex]?.index ? spoken.word : undefined;
 
   if (selected) {
+    const articleUrl = selected.sourceIdentifier?.startsWith("feed:") && /^https?:\/\//i.test(selected.sourceUrl ?? "")
+      ? selected.sourceUrl : undefined;
+    const articleLicense = license(articleUrl ?? null);
     const block = selected.blocks[selected.position.blockIndex];
     const chapter = selected.chapters[block?.chapterIndex] ?? selected.chapters[0];
     const bookProgress = readingProgress(selected, audioProgress, managed ? selected.blocks : readingPassages(selected));
@@ -2549,8 +2983,8 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
             setSelected(null);
             setPanel(null);
             setMessage("Your reading position has been saved.");
-          }}><ReaderIcon name="back" /> {managed?.exitLabel ?? (initialBook ? "Back to library" : "Library")}</button>
-          <div className={styles.readerTitle}><strong>{selected.title}</strong><span>{chapter?.title ?? "Beginning"}</span></div>
+          }}><ReaderIcon name="back" /> {managed?.exitLabel ?? (initialBook ? "Back to library" : subscriptionsOpen ? "Subscriptions" : "Library")}</button>
+          <div className={styles.readerTitle}><strong>{selected.title}</strong><span>{chapter?.title ?? (articleUrl ? selected.sourceName : "Beginning")}</span></div>
           <div className={styles.readerTools}>
             {managed?.header}
             {selected.chapters.length > 0 && (
@@ -2605,6 +3039,11 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
                 </div>}
               </div>
             </div>
+            {articleUrl && !fullScreenReading && <div className={styles.articleCredit}>
+              <a href={articleUrl} target="_blank" rel="noreferrer">{selected.sourceName} ↗</a>
+              {selected.author && selected.author !== selected.sourceName && <span>{selected.author}</span>}
+              {articleLicense && <a href={articleLicense} target="_blank" rel="noreferrer">CC BY · reformatted</a>}
+            </div>}
             {!managed && readingSelection && <div className={styles.readingSelectionActions}>
               <button type="button" onPointerDown={(event) => event.preventDefault()} onClick={() => {
                 const book = selectedRef.current;
@@ -2820,10 +3259,12 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
           }} />
         </div>
       </header>
-      {christmasBanner}
-      {accountNotice}
+      {!subscriptionsOpen && christmasBanner}
+      {!subscriptionsOpen && accountNotice}
       <div className={styles.libraryLayout} inert={!!panel || !!organizingBook || scanOpen}>
-        <section className={styles.shelf}>
+        {subscriptionsOpen ? <Subscriptions key={session?.user.id ?? "guest"} token={session?.access_token}
+          onOpen={openSubscription} back={() => showSubscriptions(false)} signIn={() => void signIn()}
+          filters={feedFilters} onFilters={setFeedFilters} /> : <section className={styles.shelf}>
           <div className={styles.workspaceHeading}>
             <div>
               <h1>Your library</h1>
@@ -2848,7 +3289,10 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
             <button onClick={() => setPanel("url")}><span className={styles.importIcon}><ReaderIcon name="link" /></span><span><strong>Web Link</strong><small>Turn an article into audio</small></span><ReaderIcon name="plus" /></button>
             <button onClick={() => setPanel("paste")}><span className={styles.importIcon}><ReaderIcon name="text" /></span><span><strong>Insert Text</strong><small>Notes, scripts, or a passage</small></span><ReaderIcon name="plus" /></button>
             <button onClick={openGutenbergBrowser}><span className={styles.importIcon}><ReaderIcon name="book" /></span><span><strong>Free Books</strong><small>New Author Works + Public Domain Books</small></span><ReaderIcon name="arrow" /></button>
+            <button onClick={() => showSubscriptions(true)}><span className={styles.importIcon}><ReaderIcon name="subscriptions" /></span><span><strong>Subscriptions</strong><small>Follow writers, news and research</small></span><ReaderIcon name="arrow" /></button>
             <button className={styles.freeBooksButton} onClick={openLmsDialog}><span className={styles.importIcon}><DriveLogo /></span><span><strong>Google Drive</strong><small>Choose files from Drive</small></span><ReaderIcon name="arrow" /><span className="always-free-badge">New</span></button>
+            <button className={styles.freeBooksButton} onClick={() => openCloudDialog("dropbox")}><span className={styles.importIcon}><DropboxLogo /></span><span><strong>Dropbox</strong><small>Choose files from Dropbox</small></span><ReaderIcon name="arrow" /></button>
+            <button className={styles.freeBooksButton} onClick={() => openCloudDialog("onedrive")}><span className={styles.importIcon}><OneDriveLogo /></span><span><strong>OneDrive</strong><small>Choose files from OneDrive</small></span><ReaderIcon name="arrow" /></button>
           </div>
           <p className={styles.rightsNotice}><strong>Before you add reading material:</strong> Use only content you have the rights to narrate, including your own work, public-domain material where you live, or content with permission or a suitable license. A free download or a purchased copy alone does not grant audio or sharing rights. <Link href="/terms">Read the content terms</Link>.</p>
           <div className={styles.libraryToolbar}>
@@ -2915,7 +3359,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
             </nav>
           )}
           {(busy || message) && <div className={styles.libraryFootnote} role="status">{busy && <span className={styles.addSpinner} />} {message}</div>}
-        </section>
+        </section>}
       </div>
       {panel === "add" && (
         <div className={styles.modalBackdrop} onMouseDown={() => setPanel(null)}>
@@ -2923,6 +3367,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
             <span className={styles.kicker}>Add Reading</span>
             <h2>What would you like to add?</h2>
             <div className={`${styles.folderChoices} ${styles.addChoices}`}>
+              <button onClick={() => showSubscriptions(true)}><span className={styles.addChoiceIcon}><ReaderIcon name="subscriptions" /></span><span><strong>Subscriptions</strong><small>Follow writers, news and research</small></span><i>&gt;</i></button>
               <button onClick={() => { setPanel(null); fileInputRef.current?.click(); }}>
                 <span className={styles.addChoiceIcon}><ReaderIcon name="upload" /></span>
                 <span><strong>Upload File</strong><small>EPUB, PDF, TXT, DOCX, HTML, or Markdown</small></span>
@@ -2947,6 +3392,16 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
               <button onClick={openLmsDialog}>
                 <span className={styles.addChoiceIcon}><DriveLogo /></span>
                 <span><strong>Google Drive</strong><small>Choose files from Drive</small></span>
+                <i>&gt;</i>
+              </button>
+              <button onClick={() => openCloudDialog("dropbox")}>
+                <span className={styles.addChoiceIcon}><DropboxLogo /></span>
+                <span><strong>Dropbox</strong><small>Choose files from Dropbox</small></span>
+                <i>&gt;</i>
+              </button>
+              <button onClick={() => openCloudDialog("onedrive")}>
+                <span className={styles.addChoiceIcon}><OneDriveLogo /></span>
+                <span><strong>OneDrive</strong><small>Choose files from OneDrive</small></span>
                 <i>&gt;</i>
               </button>
             </div>
@@ -3079,7 +3534,26 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
         error={lmsError} note={lmsNote} onClose={() => setPanel(null)} onImport={addDriveItem}
         onPickFiles={() => void pickDriveFiles()}
         onConnect={() => void connectLms("google_drive")} onDisconnect={() => void disconnectLmsProvider("google_drive")}
-        onSync={() => void syncLmsNow("google_drive", true)} />}
+        onSync={() => void syncLmsNow("google_drive", true, { trigger: "manual" })} />}
+      {panel === "dropbox" && <CloudPicker provider="dropbox" token={session?.access_token}
+        connection={lmsConnections?.connections.find((item) => item.provider === "dropbox")}
+        available={lmsConnections?.available.dropbox !== false} loading={lmsLoading && !lmsConnections}
+        busy={lmsBusy || !!lmsSyncing} syncing={lmsSyncing === "dropbox"} importing={driveImport}
+        completed={driveCompleted} books={books} error={lmsError} note={lmsNote}
+        dropboxAppKey={lmsConnections?.dropboxAppKey} onClose={() => setPanel(null)}
+        onPickFiles={() => void pickDropboxFiles()} onDisconnect={() => void disconnectLmsProvider("dropbox")}
+        onConnect={() => { if (!session) { setPanel(null); signIn(); } }} />}
+      {panel === "onedrive" && <CloudPicker provider="onedrive" token={session?.access_token}
+        connection={lmsConnections?.connections.find((item) => item.provider === "onedrive")}
+        available={lmsConnections?.available.onedrive !== false} loading={lmsLoading && !lmsConnections}
+        busy={lmsBusy || !!lmsSyncing} syncing={lmsSyncing === "onedrive"} importing={driveImport}
+        completed={driveCompleted} books={books} error={lmsError} note={lmsNote}
+        onClose={() => setPanel(null)} onPickFiles={() => void pickOneDriveFiles()}
+        onDisconnect={() => void disconnectLmsProvider("onedrive")}
+        onConnect={(accountType) => {
+          if (!session) { setPanel(null); signIn(); return; }
+          if (accountType) void connectOneDriveProvider(accountType);
+        }} />}
       {panel === "gutenberg" && (
         <div className={styles.modalBackdrop} onMouseDown={() => !busy && setPanel(null)}>
           <div className={`${styles.modal} ${styles.catalog}`} role="dialog" aria-modal="true" aria-label="Free Books" onMouseDown={(event) => event.stopPropagation()}>

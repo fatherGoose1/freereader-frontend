@@ -46,6 +46,8 @@
 .footer { border-top: 1px solid var(--border); padding-block: 14px; gap: 6px; flex-wrap: wrap; }
 .dialog .primary { color: white; background: var(--app-blue); padding: 0 20px; margin-left: auto; min-height: 42px; }
 .dialog .primary:hover:not(:disabled) { background: #294bbe; }
+.accountChoices { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.dialog .accountChoices .primary { margin-left: 0; }
 @media (max-width: 440px) {
   .dialog .row { gap: 8px; }
   .dialog .import { min-width: 66px; padding: 0 9px; }

@@ -4,7 +4,7 @@ import { decodeCloudDocument } from "./accountSync";
 import type { DocumentVersion } from "../edu/model";
 import type { LibraryBook } from "./types";
 
-const API = (process.env.NEXT_PUBLIC_KOKO_BACKEND_URL ?? "https://koko-backend-production-c887.up.railway.app").replace(/\/$/, "");
+const API = (process.env.NEXT_PUBLIC_KOKO_BACKEND_URL ?? "https://api.freereader.io").replace(/\/$/, "");
 type ScanProgress = { id: string; status: "uploading" | "queued" | "processing" | "ready" | "failed";
   processedPages: number; pages: number; error?: string; originalUrl?: string; readingUrl?: string; document?: DocumentVersion };
 type PreparedScan = { id: string; uploadUrls: string[] };

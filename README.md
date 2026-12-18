@@ -120,6 +120,37 @@ Deploy backend migrations **20261215_0051**, **20261215_0052**,
 Picker API, and configure `FREEREADER_LMS_TOKEN_KEY`, the `drive.file` scope, and
 the Google OAuth client described in `../koko-backend-gold/README.md`.
 
+## Dropbox and Microsoft OneDrive
+
+Signed-in readers can also choose **Dropbox** or **OneDrive** in the library
+import grid or **Add content** dialog. They use the same modal layout, status
+states, parsing, storage, folders, and library behavior as Google Drive through
+the shared `/api/reader-lms/*` proxy.
+
+- **Dropbox** uses the official Dropbox Chooser SDK loaded with the public app
+  key served by the backend (`DROPBOX_APP_KEY`). It requests direct links for
+  multiple supported files only (folder navigation remains enabled), sends the
+  selection to the backend immediately so links are downloaded before their
+  four-hour expiry, and validates/cancels/blocks popups gracefully.
+- **Microsoft OneDrive** uses the official File Picker v8 popup and MSAL browser
+  authentication (`@azure/msal-browser`). Readers select a personal or work or
+  school account; FreeReader uses the matching authority, picker URL/token
+  resource, and read-only retrieval endpoint. The picker protocol validates
+  message origin, popup window source, and channel ID, handles authentication,
+  pick, close, and unsupported commands, and never logs access tokens.
+
+Imported files appear under **Dropbox** or **Microsoft OneDrive** library
+folders with their original filenames and metadata. Multiple selected files are
+imported in one operation; per-file failures do not discard successfully
+imported documents. Automatic background sync is not enabled for these
+providers.
+
+Deploy backend migration **20261217_0056** and configure `FREEREADER_LMS_TOKEN_KEY`,
+`DROPBOX_APP_KEY`, and `ONEDRIVE_CLIENT_ID` as described in
+`../koko-backend-gold/README.md`. The browser does not need new `NEXT_PUBLIC_*`
+variables; the backend exposes only the public app key/client ID with connection
+availability.
+
 ## Always-free user exports
 
 The `always_free_email_google_users_<date>.csv` files in this repository list

@@ -5,7 +5,7 @@ import type { Session } from "@supabase/supabase-js";
 import { accountLabel, supabaseClient } from "../supabase";
 import styles from "./page.module.css";
 
-const backend = (process.env.NEXT_PUBLIC_KOKO_BACKEND_URL ?? "https://koko-backend-production-c887.up.railway.app").replace(/\/$/, "");
+const backend = (process.env.NEXT_PUBLIC_KOKO_BACKEND_URL ?? "https://api.freereader.io").replace(/\/$/, "");
 
 export default function ChromeConnect() {
   const [session, setSession] = useState<Session | null>(null);

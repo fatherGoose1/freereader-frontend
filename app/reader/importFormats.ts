@@ -12,7 +12,8 @@ const mimeTypes: Record<string, DocumentFormat> = {
   "text/html": "html", "application/xhtml+xml": "html", "text/plain": "txt",
   "text/markdown": "md", "text/x-markdown": "md",
 };
-export const IMPORT_ACCEPT = Object.keys(extensions).map((extension) => `.${extension}`).join(",");
+export const IMPORT_EXTENSIONS = Object.keys(extensions).map((extension) => `.${extension}`);
+export const IMPORT_ACCEPT = IMPORT_EXTENSIONS.join(",");
 export const MAX_IMPORT_BYTES = 100_000_000;
 
 export function fileTypeHint(name: string, contentType = ""): ImportFileType {

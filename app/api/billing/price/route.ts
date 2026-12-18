@@ -7,7 +7,7 @@ const PLANS = new Set(["gold_yearly", "gold_monthly"]);
 export async function GET(request: Request) {
   const plan = new URL(request.url).searchParams.get("plan");
   if (!plan || !PLANS.has(plan)) return NextResponse.json({ error: "invalid_plan" }, { status: 400 });
-  const backend = (process.env.KOKO_BACKEND_URL ?? "https://koko-backend-production-c887.up.railway.app").replace(/\/$/, "");
+  const backend = (process.env.KOKO_BACKEND_URL ?? "https://api.freereader.io").replace(/\/$/, "");
   try {
     const response = await fetch(`${backend}/api/v1/freereader/billing/price?plan=${plan}`, {
       next: { revalidate: 300 }, signal: AbortSignal.timeout(10_000),

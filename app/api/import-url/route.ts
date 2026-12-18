@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   if (isPausedArchiveUrl(url.toString())) {
     return NextResponse.json({ error: "Internet Archive imports are temporarily unavailable.", code: "archive_paused", error_category: "unsupported" }, { status: 400 });
   }
-  const backend = process.env.KOKO_BACKEND_URL ?? "https://koko-backend-production-c887.up.railway.app";
+  const backend = process.env.KOKO_BACKEND_URL ?? "https://api.freereader.io";
   const token = process.env.PARRYT_API_TOKEN;
   if (!token) {
     return NextResponse.json({ error: "URL fallback is not configured", code: "fallback_not_configured", error_category: "configuration" }, { status: 503 });

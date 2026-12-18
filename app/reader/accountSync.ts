@@ -1,5 +1,5 @@
 import type { AccountSyncRecord, LibraryBook, LibraryFolder, ReadingPosition } from "./types";
-import { DRIVE_SOURCE, listReaderLibrary, scopeDriveLibrary } from "./driveLibrary";
+import { isCloudSourceIdentifier, listReaderLibrary, scopeDriveLibrary } from "./driveLibrary";
 import {
   listAccountSyncRecords,
   listAllAccountSyncRecords,
@@ -11,7 +11,7 @@ import {
 } from "./storage";
 
 const API_BASE = (process.env.NEXT_PUBLIC_KOKO_BACKEND_URL
-  ?? "https://koko-backend-production-c887.up.railway.app").replace(/\/$/, "");
+  ?? "https://api.freereader.io").replace(/\/$/, "");
 export const CLOUD_DOCUMENT_LIMIT = 100;
 export const CLOUD_DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
 
@@ -351,7 +351,7 @@ export async function synchronizeLibrary(
       // Document edits and listening progress have independent timestamps. Keep
       // local progress until it has been compared with the remote progress row.
       resolved = { ...await downloadDocument(token, remote), position: book.position };
-      if (resolved.sourceIdentifier?.startsWith(DRIVE_SOURCE)) resolved.driveOwnerId = ownerId;
+      if (isCloudSourceIdentifier(resolved.sourceIdentifier) || resolved.sourceIdentifier?.startsWith("feed:")) resolved.driveOwnerId = ownerId;
       await saveBook(resolved);
       books = books.map((value) => value.id === book.id ? resolved : value);
       downloaded += 1;
@@ -387,7 +387,7 @@ export async function synchronizeLibrary(
       continue;
     }
     const downloadedBook = await downloadDocument(token, remote, remoteProgress.get(remote.id));
-    if (downloadedBook.sourceIdentifier?.startsWith(DRIVE_SOURCE)) downloadedBook.driveOwnerId = ownerId;
+    if (isCloudSourceIdentifier(downloadedBook.sourceIdentifier) || downloadedBook.sourceIdentifier?.startsWith("feed:")) downloadedBook.driveOwnerId = ownerId;
     await saveBook(downloadedBook);
     await saveAccountSyncRecord(syncRecord(ownerId, "document", remote));
     books.push(downloadedBook);

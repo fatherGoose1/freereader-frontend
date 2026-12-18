@@ -210,6 +210,8 @@
 .libraryFootnote { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 22px 0 0; color: #7c8799; font-size: 12px; text-align: center; }
 
 /* Reading canvas and navigation */
+.articleCredit { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; padding: 8px 48px 8px 16px; color: #4d5c73; background: #f6f8fe; font-size: 12px; overflow-wrap: anywhere; }
+.articleCredit a { color: #3153b3; }
 .readingShell { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
 .readingShell.embeddedReader { min-height: 0; height: 100%; }
 .readingShell .readerTop { flex: none; }

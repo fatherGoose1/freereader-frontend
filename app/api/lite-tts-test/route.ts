@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   const user = (request.headers.get("x-freereader-user-token") ?? "").slice(0, 4096);
   if (!token) return NextResponse.json({ error: "speech_not_configured" }, { status: 503 });
   if (!user) return NextResponse.json({ error: "sign_in_required" }, { status: 401 });
-  const backend = (process.env.KOKO_BACKEND_URL ?? "https://koko-backend-production-c887.up.railway.app").replace(/\/$/, "");
+  const backend = (process.env.KOKO_BACKEND_URL ?? "https://api.freereader.io").replace(/\/$/, "");
   const controller = new AbortController();
   const abort = () => controller.abort();
   request.signal.addEventListener("abort", abort);

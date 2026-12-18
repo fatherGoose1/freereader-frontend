@@ -8,6 +8,11 @@ export function proxy(request: NextRequest) {
   const eduPath = path === "/edu" || path.startsWith("/edu/") || path.startsWith("/api/edu/");
   const asset = path.startsWith("/api/") || path.startsWith("/_next/") || path === "/icon.svg" || path.startsWith("/voice-previews/");
   let response = NextResponse.next();
+  // The reader uses cross-origin OAuth/cloud-picker popups that exchange
+  // postMessage with the opener. COOP same-origin severs those popup window
+  // references, so keep the reader opener relationship while other routes stay
+  // isolated.
+  response.headers.set("Cross-Origin-Opener-Policy", path.startsWith("/reader") ? "unsafe-none" : "same-origin");
   if (eduHost && !eduPath && !asset && !mobileScan) {
     const destination = request.nextUrl.clone();
     destination.pathname = `/edu${path === "/" ? "" : path}`;

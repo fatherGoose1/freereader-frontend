@@ -2,6 +2,21 @@ import { listAllAccountSyncRecords, listBooks, listFolders } from "./storage";
 import type { LibraryBook, LibraryFolder } from "./types";
 
 export const DRIVE_SOURCE = "lms:google_drive:file:";
+export const CLOUD_SOURCES = {
+  google_drive: DRIVE_SOURCE,
+  dropbox: "lms:dropbox:file:",
+  onedrive: "lms:onedrive:file:",
+} as const;
+export type CloudSourceProvider = keyof typeof CLOUD_SOURCES;
+
+export function cloudProviderForSourceIdentifier(value?: string): CloudSourceProvider | undefined {
+  return (Object.entries(CLOUD_SOURCES) as [CloudSourceProvider, string][])
+    .find(([, prefix]) => value?.startsWith(prefix))?.[0];
+}
+
+export function isCloudSourceIdentifier(value?: string): boolean {
+  return cloudProviderForSourceIdentifier(value) !== undefined;
+}
 
 export async function lmsFolderId(ownerId: string, provider: string, key: string): Promise<string> {
   const data = new TextEncoder().encode(`freereader-lms-folder:${ownerId}:${provider}:${key}`);

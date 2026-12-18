@@ -4,7 +4,7 @@ export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   const backend = process.env.KOKO_BACKEND_URL
-    ?? "https://koko-backend-production-c887.up.railway.app";
+    ?? "https://api.freereader.io";
   const token = process.env.FREEREADER_TELEMETRY_INGEST_TOKEN;
   if (!token) {
     return NextResponse.json({ error: "telemetry_not_configured" }, { status: 503 });

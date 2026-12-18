@@ -43,7 +43,7 @@ export async function POST(request: Request) {
   if (body.word_timings === true) upstreamBody.word_timings = true;
   if (typeof body.voiceName === "string" && body.voiceName.trim()) upstreamBody.voice_name = body.voiceName.trim().slice(0, 80);
   const backend = process.env.KOKO_BACKEND_URL
-    ?? "https://koko-backend-production-c887.up.railway.app";
+    ?? "https://api.freereader.io";
   const token = process.env.FREEREADER_TTS_API_TOKEN ?? process.env.PARRYT_API_TOKEN;
   if (!token) return NextResponse.json({ error: "speech_not_configured" }, { status: 503 });
   const upstreamContext = (request.headers.get("x-freereader-context") ?? "").slice(0, 2048);

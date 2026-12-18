@@ -14,7 +14,7 @@ export async function fetchPlanPrice(plan: PaidPlan): Promise<PlanPrice> {
   // The pricing page renders on the server (including at build time); the
   // browser uses the same-origin proxy so local ports do not depend on CORS.
   const endpoint = typeof window === "undefined"
-    ? `${(process.env.KOKO_BACKEND_URL ?? "https://koko-backend-production-c887.up.railway.app").replace(/\/$/, "")}/api/v1/freereader/billing/price?plan=${plan}`
+    ? `${(process.env.KOKO_BACKEND_URL ?? "https://api.freereader.io").replace(/\/$/, "")}/api/v1/freereader/billing/price?plan=${plan}`
     : `/api/billing/price?plan=${plan}`;
   const response = await fetch(endpoint);
   if (!response.ok) throw new Error("price_unavailable");
