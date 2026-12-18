@@ -3393,18 +3393,12 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
             <span className={styles.kicker}>Add Reading</span>
             <h2>What would you like to add?</h2>
             <div className={`${styles.folderChoices} ${styles.addChoices}`}>
-              <button aria-haspopup="dialog" onClick={() => setPanel("subscriptions")}><span className={styles.addChoiceIcon}><ReaderIcon name="subscriptions" /></span><span><strong>Subscriptions</strong><small>Add and manage RSS feeds</small></span><i>&gt;</i></button>
               <button onClick={() => { setPanel(null); fileInputRef.current?.click(); }}>
                 <span className={styles.addChoiceIcon}><ReaderIcon name="upload" /></span>
                 <span><strong>Upload File</strong><small>EPUB, PDF, TXT, DOCX, HTML, or Markdown</small></span>
                 <i>&gt;</i>
               </button>
               <button onClick={() => { setPanel(null); setScanOpen(true); }}><span className={styles.addChoiceIcon}><ReaderIcon name="upload" /></span><span><strong>Scan Pages</strong><small>Photograph and recognize printed text</small></span><i>&gt;</i></button>
-              <button onClick={openGutenbergBrowser}>
-                <span className={`${styles.addChoiceIcon} ${styles.gutenbergChoiceIcon}`}><ReaderIcon name="book" /></span>
-                <span><strong>Free Books</strong><small>New Author Works + Public Domain Books</small></span>
-                <i>&gt;</i>
-              </button>
               <button onClick={() => setPanel("url")}>
                 <span className={`${styles.addChoiceIcon} ${styles.webChoiceIcon}`}><ReaderIcon name="link" /></span>
                 <span><strong>Web Link</strong><small>Import an article from the web</small></span>
@@ -3415,6 +3409,12 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
                 <span><strong>Insert Text</strong><small>Paste or type content directly</small></span>
                 <i>&gt;</i>
               </button>
+              <button onClick={openGutenbergBrowser}>
+                <span className={`${styles.addChoiceIcon} ${styles.gutenbergChoiceIcon}`}><ReaderIcon name="book" /></span>
+                <span><strong>Free Books</strong><small>New Author Works + Public Domain Books</small></span>
+                <i>&gt;</i>
+              </button>
+              <button aria-haspopup="dialog" onClick={() => setPanel("subscriptions")}><span className={styles.addChoiceIcon}><ReaderIcon name="subscriptions" /></span><span><strong>Subscriptions</strong><small>Add and manage RSS feeds</small></span><i>&gt;</i></button>
               <button onClick={openLmsDialog}>
                 <span className={styles.addChoiceIcon}><DriveLogo /></span>
                 <span><strong>Google Drive</strong><small>Choose files from Drive</small></span>
