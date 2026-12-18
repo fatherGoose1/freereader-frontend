@@ -74,6 +74,7 @@ import { disconnectLms, fetchLmsConnections, LMS_LABELS, LmsError, lmsImportErro
 import { cloudProviderForSourceIdentifier, folderFileCounts, isCloudSourceIdentifier, listReaderLibrary } from "./driveLibrary";
 import DrivePicker, { DriveLogo, FileCount } from "./DrivePicker";
 import CloudPicker, { DropboxLogo, OneDriveLogo } from "./CloudPicker";
+import SubscriptionsDialog from "./SubscriptionsDialog";
 import { chooseDropboxFiles, loadDropboxChooser } from "./dropboxChooser";
 import { CloudImportError } from "./cloudImport";
 import { connectOneDrive as connectOneDriveAccount, currentOneDriveSession, forgetOneDriveSession,
@@ -86,10 +87,10 @@ import { ACCOUNT_PREFERENCES_FIELD, DEFAULT_READER_PREFERENCES, parseReaderPrefe
   preferredVoiceForBook, readReaderPreferences, saveReaderPreferences, withWordHighlighting, wordHighlightingEnabled, type ReaderPreferences } from "./readerPreferences";
 
 const NativeDocumentReader = dynamic(() => import("./NativeDocumentReader"), { ssr: false });
-const Subscriptions = dynamic(() => import("./SubscriptionsView"), { ssr: false });
+const PENDING_FEED = "freereader:pending-feed";
 type ReadingView = "native" | "ereader";
 
-type Panel = "voice" | "voicePicker" | "clone" | "font" | "readingSettings" | "url" | "gutenberg" | "freeBooks" | "folder" | "deleteFolder" | "add" | "paste" | "lms" | "dropbox" | "onedrive" | null;
+type Panel = "voice" | "voicePicker" | "clone" | "font" | "readingSettings" | "url" | "gutenberg" | "freeBooks" | "folder" | "deleteFolder" | "add" | "paste" | "lms" | "dropbox" | "onedrive" | "subscriptions" | null;
 // Backend English synthesis is batched: several short passages share one round trip.
 const BATCH_MAX_BLOCKS = 2;
 const BATCH_MAX_CHARS = 1200;
@@ -353,26 +354,10 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   const [folderName, setFolderName] = useState("");
   const [folderDeleteError, setFolderDeleteError] = useState("");
   const [librarySearch, setLibrarySearch] = useState("");
-  const [subscriptionsOpen, setSubscriptionsOpen] = useState(false);
+  const [returnToSubscriptions, setReturnToSubscriptions] = useState(false);
   const [feedFilters, setFeedFilters] = useState(allItems);
-  useEffect(() => {
-    if (managed || initialBook) return;
-    const update = () => setSubscriptionsOpen(window.location.hash === "#subscriptions"
-      || new URLSearchParams(window.location.search).get("view") === "subscriptions");
-    update();
-    window.addEventListener("hashchange", update);
-    return () => window.removeEventListener("hashchange", update);
-  }, [managed, initialBook]);
-
-  function showSubscriptions(open: boolean) {
-    setPanel(null);
-    setSubscriptionsOpen(open);
-    const url = new URL(window.location.href);
-    if (url.searchParams.get("view") === "subscriptions") url.searchParams.delete("view");
-    url.hash = open ? "subscriptions" : "";
-    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-    window.scrollTo(0, 0);
-  }
+  const [guestFeed, setGuestFeed] = useState("");
+  const subscriptionsTrigger = useRef<HTMLButtonElement>(null);
   const [librarySort, setLibrarySort] = useState("recent");
   const [libraryPage, setLibraryPage] = useState(1);
   const [libraryGridHeight, setLibraryGridHeight] = useState(0);
@@ -487,6 +472,38 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   const [redeemBusy, setRedeemBusy] = useState(false);
   const redeemAttempt = useRef("");
   const [loginOpen, setLoginOpen] = useState(false);
+  const signingInForFeeds = panel === "subscriptions" && loginOpen && !session;
+
+  useEffect(() => {
+    if (panel !== "subscriptions" || session) setGuestFeed("");
+    if (panel === "subscriptions" && session) setLoginOpen(false);
+  }, [panel, session]);
+
+  // Accept existing links and OAuth returns without navigating away from the library.
+  useEffect(() => {
+    if (managed || initialBook || !authReady || selected) return;
+    const openLinkedDialog = () => {
+      const url = new URL(window.location.href);
+      if (url.hash !== "#subscriptions" && url.searchParams.get("view") !== "subscriptions") return;
+      if (url.hash === "#subscriptions") url.hash = "";
+      if (url.searchParams.get("view") === "subscriptions") {
+        url.searchParams.delete("view");
+        try {
+          const draft = sessionStorage.getItem(PENDING_FEED);
+          sessionStorage.removeItem(PENDING_FEED);
+          if (draft) {
+            const { address, expires } = JSON.parse(draft);
+            if (expires > Date.now() && typeof address === "string") setGuestFeed(address);
+          }
+        } catch { /* The user can still paste the link after signing in. */ }
+      }
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      setPanel("subscriptions");
+    };
+    openLinkedDialog();
+    window.addEventListener("hashchange", openLinkedDialog);
+    return () => window.removeEventListener("hashchange", openLinkedDialog);
+  }, [managed, initialBook, authReady, selected]);
   const [loginError, setLoginError] = useState("");
   const [usage, setUsage] = useState<Awaited<ReturnType<typeof fetchUsage>> | null>(null);
   const [usageOwner, setUsageOwner] = useState<string | null>(null);
@@ -1694,6 +1711,9 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       if (goldOfferActive === "gold25" || goldOfferActive === "christmas") sessionStorage.setItem(GOLD_OFFER_RETURN_KEY, goldOfferActive);
       if (redeemCode) rememberPendingLicense(redeemCode);
       else if (goldOfferActive !== "gold25" && goldOfferActive !== "christmas") sessionStorage.setItem(GOLD_OFFER_PENDING_KEY, String(Date.now()));
+      if (signingInForFeeds && guestFeed) {
+        sessionStorage.setItem(PENDING_FEED, JSON.stringify({ address: guestFeed, expires: Date.now() + 300_000 }));
+      } else sessionStorage.removeItem(PENDING_FEED);
     } catch {
       setLoginError("Browser storage is unavailable. Please enable it to complete sign-in.");
       return;
@@ -1701,7 +1721,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider,
-        options: { redirectTo: `${window.location.origin}/reader/audiobooks${goldOfferActive === "christmas" ? "?offer=christmas" : subscriptionsOpen ? "?view=subscriptions" : ""}` },
+        options: { redirectTo: `${window.location.origin}/reader/audiobooks${goldOfferActive === "christmas" ? "?offer=christmas" : signingInForFeeds ? "?view=subscriptions" : ""}` },
       });
       if (error) throw error;
     } catch {
@@ -1792,10 +1812,10 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     </div>
   </div>;
   const loginDialog = !recoveringPassword && loginOpen && !session && <div className={styles.modalBackdrop} onMouseDown={closeLogin}>
-    <div className={`${styles.modal} ${styles.goldModal}`} role="dialog" aria-modal="true" aria-label="Sign in to generate audio" onMouseDown={(event) => event.stopPropagation()}>
+    <div className={`${styles.modal} ${styles.goldModal}`} role="dialog" aria-modal="true" aria-label={signingInForFeeds ? "Sign in to follow feeds" : "Sign in to generate audio"} onMouseDown={(event) => event.stopPropagation()}>
       <button className={styles.goldClose} type="button" aria-label="Close" onClick={closeLogin}><ReaderIcon name="close" /></button>
-      <h2>{christmasClaim ? "Sign in for your Christmas trial" : redeemCode ? "Sign in to redeem your code" : "Sign in to listen"}</h2>
-      <p>{christmasClaim ? "First-time Gold subscribers get 1 month free on the yearly plan, then $39/year unless canceled." : "Sign in to generate up to 1 hour of audio each day."}</p>
+      <h2>{signingInForFeeds ? "Sign in to follow feeds" : christmasClaim ? "Sign in for your Christmas trial" : redeemCode ? "Sign in to redeem your code" : "Sign in to listen"}</h2>
+      <p>{signingInForFeeds ? "Keep your feeds and unread posts in sync across devices." : christmasClaim ? "First-time Gold subscribers get 1 month free on the yearly plan, then $39/year unless canceled." : "Sign in to generate up to 1 hour of audio each day."}</p>
       {loginError && <p role="alert">{loginError}</p>}
       <div className={styles.oauthButtons}>
         <OAuthButton provider="google" onClick={() => void beginOAuthSignIn("google")}>Continue with Google</OAuthButton>
@@ -1837,6 +1857,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     setLibraryLoaded(false);
     setBooks([]); setFolders([]); setActiveFolderId(null); setOrganizingBook(null);
     setFeedFilters(allItems);
+    setReturnToSubscriptions(false);
     if (isCloudSourceIdentifier(selectedRef.current?.sourceIdentifier) || selectedRef.current?.sourceIdentifier?.startsWith("feed:")) {
       resetPlayback();
       selectedRef.current = null;
@@ -1872,17 +1893,19 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   useEffect(() => {
     if (!panel && !organizingBook && !upgradeOpen && !redeemOpen) return;
     const previous = upgradeOpen || redeemOpen ? document.activeElement as HTMLElement | null
+      : panel === "subscriptions" && !dialogTrigger.current?.isConnected ? subscriptionsTrigger.current
       : dialogTrigger.current ?? document.activeElement as HTMLElement | null;
-    const dialog = upgradeOpen || redeemOpen ? document.querySelector<HTMLElement>(`.${styles.goldModal}`)
+    const dialog = upgradeOpen || redeemOpen || signingInForFeeds ? document.querySelector<HTMLElement>(`.${styles.goldModal}`)
       : document.querySelector<HTMLElement>(`.${styles.modal}, .${styles.voicePopover}`);
     if (!dialog) return;
-    const controls = () => Array.from(dialog.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]'))
+    const controls = () => Array.from(dialog.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], summary, [tabindex="0"]'))
       .filter((element) => element.getClientRects().length > 0);
     if (!dialog.contains(document.activeElement)) controls()[0]?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !busy && !coverBusy && !redeemBusy && !lmsBusy) {
         if (upgradeOpen) setUpgradeOpen(false);
         else if (redeemOpen) setRedeemOpen(false);
+        else if (signingInForFeeds) setLoginOpen(false);
         else { setPanel(panel === "voicePicker" ? "voice" : null); setOrganizingBook(null); }
       }
       if (event.key === "Tab") {
@@ -1896,7 +1919,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     };
     document.addEventListener("keydown", onKeyDown);
     return () => { document.removeEventListener("keydown", onKeyDown); if (previous?.isConnected) previous.focus(); };
-  }, [panel, organizingBook, busy, coverBusy, previewBook, previewGutenberg, upgradeOpen, redeemOpen, redeemBusy]);
+  }, [panel, organizingBook, busy, coverBusy, previewBook, previewGutenberg, upgradeOpen, redeemOpen, redeemBusy, signingInForFeeds]);
 
   async function importDocument(file: File, sourceIdentifier?: string, gutenbergId?: string) {
     setBusy(true);
@@ -2755,6 +2778,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       return;
     }
     const epoch = ++bookOpenEpoch.current;
+    setReturnToSubscriptions(panel === "subscriptions");
     resetPlayback();
     setPanel(null);
     setMessage("");
@@ -2981,9 +3005,9 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
             if (initialBook) { window.location.assign("/reader/audiobooks"); return; }
             selectedRef.current = null;
             setSelected(null);
-            setPanel(null);
+            setPanel(returnToSubscriptions ? "subscriptions" : null);
             setMessage("Your reading position has been saved.");
-          }}><ReaderIcon name="back" /> {managed?.exitLabel ?? (initialBook ? "Back to library" : subscriptionsOpen ? "Subscriptions" : "Library")}</button>
+          }}><ReaderIcon name="back" /> {managed?.exitLabel ?? (initialBook ? "Back to library" : returnToSubscriptions ? "Subscriptions" : "Library")}</button>
           <div className={styles.readerTitle}><strong>{selected.title}</strong><span>{chapter?.title ?? (articleUrl ? selected.sourceName : "Beginning")}</span></div>
           <div className={styles.readerTools}>
             {managed?.header}
@@ -3259,12 +3283,10 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
           }} />
         </div>
       </header>
-      {!subscriptionsOpen && christmasBanner}
-      {!subscriptionsOpen && accountNotice}
+      {christmasBanner}
+      {accountNotice}
       <div className={styles.libraryLayout} inert={!!panel || !!organizingBook || scanOpen}>
-        {subscriptionsOpen ? <Subscriptions key={session?.user.id ?? "guest"} token={session?.access_token}
-          onOpen={openSubscription} back={() => showSubscriptions(false)} signIn={() => void signIn()}
-          filters={feedFilters} onFilters={setFeedFilters} /> : <section className={styles.shelf}>
+        <section className={styles.shelf}>
           <div className={styles.workspaceHeading}>
             <div>
               <h1>Your library</h1>
@@ -3289,7 +3311,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
             <button onClick={() => setPanel("url")}><span className={styles.importIcon}><ReaderIcon name="link" /></span><span><strong>Web Link</strong><small>Turn an article into audio</small></span><ReaderIcon name="plus" /></button>
             <button onClick={() => setPanel("paste")}><span className={styles.importIcon}><ReaderIcon name="text" /></span><span><strong>Insert Text</strong><small>Notes, scripts, or a passage</small></span><ReaderIcon name="plus" /></button>
             <button onClick={openGutenbergBrowser}><span className={styles.importIcon}><ReaderIcon name="book" /></span><span><strong>Free Books</strong><small>New Author Works + Public Domain Books</small></span><ReaderIcon name="arrow" /></button>
-            <button onClick={() => showSubscriptions(true)}><span className={styles.importIcon}><ReaderIcon name="subscriptions" /></span><span><strong>Subscriptions</strong><small>Follow writers, news and research</small></span><ReaderIcon name="arrow" /></button>
+            <button ref={subscriptionsTrigger} aria-haspopup="dialog" onClick={() => setPanel("subscriptions")}><span className={styles.importIcon}><ReaderIcon name="subscriptions" /></span><span><strong>Subscriptions</strong><small>Add and manage RSS feeds</small></span><ReaderIcon name="plus" /></button>
             <button className={styles.freeBooksButton} onClick={openLmsDialog}><span className={styles.importIcon}><DriveLogo /></span><span><strong>Google Drive</strong><small>Choose files from Drive</small></span><ReaderIcon name="arrow" /><span className="always-free-badge">New</span></button>
             <button className={styles.freeBooksButton} onClick={() => openCloudDialog("dropbox")}><span className={styles.importIcon}><DropboxLogo /></span><span><strong>Dropbox</strong><small>Choose files from Dropbox</small></span><ReaderIcon name="arrow" /></button>
             <button className={styles.freeBooksButton} onClick={() => openCloudDialog("onedrive")}><span className={styles.importIcon}><OneDriveLogo /></span><span><strong>OneDrive</strong><small>Choose files from OneDrive</small></span><ReaderIcon name="arrow" /></button>
@@ -3359,15 +3381,19 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
             </nav>
           )}
           {(busy || message) && <div className={styles.libraryFootnote} role="status">{busy && <span className={styles.addSpinner} />} {message}</div>}
-        </section>}
+        </section>
       </div>
+      {panel === "subscriptions" && <SubscriptionsDialog key={session?.user.id ?? "guest"} token={session?.access_token}
+        onOpen={openSubscription} onClose={() => setPanel(null)} initialUrl={guestFeed}
+        signIn={(address) => { setGuestFeed(address); signIn(); }} hidden={signingInForFeeds || upgradeOpen || redeemOpen}
+        filters={feedFilters} onFilters={setFeedFilters} />}
       {panel === "add" && (
         <div className={styles.modalBackdrop} onMouseDown={() => setPanel(null)}>
           <div className={`${styles.modal} ${styles.addModal}`} role="dialog" aria-modal="true" aria-label="Add reading" onMouseDown={(event) => event.stopPropagation()}>
             <span className={styles.kicker}>Add Reading</span>
             <h2>What would you like to add?</h2>
             <div className={`${styles.folderChoices} ${styles.addChoices}`}>
-              <button onClick={() => showSubscriptions(true)}><span className={styles.addChoiceIcon}><ReaderIcon name="subscriptions" /></span><span><strong>Subscriptions</strong><small>Follow writers, news and research</small></span><i>&gt;</i></button>
+              <button aria-haspopup="dialog" onClick={() => setPanel("subscriptions")}><span className={styles.addChoiceIcon}><ReaderIcon name="subscriptions" /></span><span><strong>Subscriptions</strong><small>Add and manage RSS feeds</small></span><i>&gt;</i></button>
               <button onClick={() => { setPanel(null); fileInputRef.current?.click(); }}>
                 <span className={styles.addChoiceIcon}><ReaderIcon name="upload" /></span>
                 <span><strong>Upload File</strong><small>EPUB, PDF, TXT, DOCX, HTML, or Markdown</small></span>

@@ -1,22 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { directory, feedRequest, followed, knownFeeds, searchDirectory, type Source } from "./subscriptions";
+import { feedAddress, feedRequest, searchSources, type Source } from "./subscriptions";
 import { parseSubscriptionText } from "./importers";
 import { GET, POST } from "../api/reader-feeds/[...path]/route";
 
-test("directory matches names, subjects, publications and accented writers", () => {
-  assert.equal(searchDirectory("Mollick", "Substack")[0].title, "One Useful Thing");
-  assert.equal(searchDirectory("Lenny's", "")[0].title, "Lenny’s Newsletter");
-  assert.equal(searchDirectory("neurosci", "PubMed")[0].target.research?.mode, "subject");
-  assert.equal(searchDirectory("PLOS", "Technology").length, 0);
-  assert.equal(knownFeeds("eff.org")[0].target.url, "https://www.eff.org/rss/updates.xml");
-  assert.equal(knownFeeds("https://www.globalvoices.org/").length, 2);
-  assert.equal(knownFeeds("https://medium.com/@writer").length, 0);
-  assert.equal(knownFeeds("https://www.eff.org.evil.example/").length, 0);
-  assert.ok(directory.every((p) => !p.target.url || new URL(p.target.url).protocol === "https:"));
-  const research = { provider: "pubmed", mode: "keyword", term: "Memory" } as const;
-  assert.equal(followed({ research } as Source, { research }), true);
-  assert.equal(followed({ research } as Source, { research: { ...research, mode: "author" } }), false);
+test("feed submission keeps the user's path and query and rejects non-links", () => {
+  assert.equal(feedAddress(" example.org/custom.xml?lang=es "), "https://example.org/custom.xml?lang=es");
+  const link = "https://medium.com/feed/@my-writer?format=atom";
+  assert.equal(feedAddress(link), link);
+  for (const invalid of ["", "quantum physics", "PubMed", "javascript:alert(1)", "https://user:pass@example.org/", "example.org/rss?token=abc"]) {
+    assert.equal(feedAddress(invalid), null);
+  }
+});
+
+test("feed search only matches the reader's sources by name, folder or URL", () => {
+  const feed = { title: "Renée’s Notes", url: "https://example.org/feed", folder: "Essays" } as Source;
+  assert.deepEqual(searchSources([feed], "renee's essays"), [feed]);
+  assert.deepEqual(searchSources([feed], "example.org"), [feed]);
+  assert.deepEqual(searchSources([feed], "pubmed"), []);
+  assert.deepEqual(searchSources([], ""), []);
 });
 
 test("subscription text is chunked as inert plain text, including short summaries", () => {

@@ -3,7 +3,28 @@ import { loadEnvConfig } from "@next/env";
 
 loadEnvConfig(process.cwd());
 
-test("follow a writer, open without generating speech, resume and organize", async ({ page }) => {
+test("existing subscription links reopen the modal without automatically following", async ({ page }) => {
+  let requests = 0;
+  await page.route("**/api/reader-feeds/**", (route) => { requests++; return route.abort(); });
+  await page.addInitScript(() => {
+    sessionStorage.setItem("freereader:pending-feed", JSON.stringify({ address: "https://example.org/rss", expires: Date.now() + 60000 }));
+  });
+  await page.goto("/reader/audiobooks?view=subscriptions");
+  const dialog = page.getByRole("dialog", { name: "Subscriptions" });
+  await expect(dialog.getByLabel("RSS or Atom feed URL")).toHaveValue("https://example.org/rss");
+  await expect(page).toHaveURL(/\/reader\/audiobooks$/);
+  await dialog.getByRole("button", { name: "Sign in to follow" }).click();
+  await expect(page.getByRole("dialog", { name: "Sign in to follow feeds" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog.getByLabel("RSS or Atom feed URL")).toHaveValue("https://example.org/rss");
+  await page.mouse.click(3, 3);
+  await expect(dialog).toHaveCount(0);
+  await page.goto("/reader/audiobooks#subscriptions");
+  await expect(dialog.getByLabel("RSS or Atom feed URL")).toHaveValue("");
+  expect(requests).toBe(0);
+});
+
+test("paste a feed in the library modal, read, search and organize", async ({ page }) => {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   test.skip(!url, "Requires a configured Supabase browser client");
   const user = { id: "88888888-8888-4888-8888-888888888888", email: "reader@example.org", aud: "authenticated",
@@ -20,18 +41,19 @@ test("follow a writer, open without generating speech, resume and organize", asy
   await page.route("**/api/reader-lms/**", (route) => route.fulfill({ json: { connections: [], available: {} } }));
   await page.route("**/api/telemetry", (route) => route.fulfill({ status: 202, json: {} }));
   let following = false, unread = true, folder = "", speech = 0;
+  const feedUrl = "https://example.org/my-public-feed.xml?lang=en";
   await page.route("**/api/*tts*", (route) => { speech++; return route.abort(); });
   await page.route("**/api/reader-feeds/**", async (route) => {
     const req = route.request();
     const path = req.url().split("reader-feeds/")[1];
     if (path === "inbox") return route.fulfill({ json: {
-      sources: following ? [{ id: "1", title: "One Useful Thing", url: "https://www.oneusefulthing.org/feed", unread: +unread, folder }] : [],
+      sources: following ? [{ id: "1", title: "Field Notes", url: feedUrl, unread: +unread, folder }] : [],
       items: following && (unread || !req.postDataJSON().unread) ? [{ id: "2", source: "1", date: "2026-12-18",
         title: "A small experiment", url: "https://example.org/a", kind: "article", excerpt: "A test.", unread }] : [],
-      subjects: {}, more: false,
+      subjects: { "Computer vision": "cs.CV" }, more: false, digestAvailable: true, digest: false,
     } });
     if (path === "follow") {
-      expect(req.postDataJSON().url).toBe("https://www.oneusefulthing.org/feed");
+      expect(req.postDataJSON()).toEqual({ url: feedUrl });
       following = true;
       return route.fulfill({ json: { added: true } });
     }
@@ -41,9 +63,22 @@ test("follow a writer, open without generating speech, resume and organize", asy
   });
   await page.goto("/reader/audiobooks");
   await expect(page.getByRole("button", { name: "Account settings" })).toBeVisible();
-  await page.getByRole("button", { name: /^Subscriptions/ }).click();
-  await page.getByLabel("Find a source").fill("Ethan Mollick");
-  await page.getByRole("article").filter({ hasText: "One Useful Thing" }).getByText("Follow", { exact: true }).click();
+  const trigger = page.getByRole("button", { name: /^Subscriptions/ });
+  const dialog = page.getByRole("dialog", { name: "Subscriptions" });
+  const input = dialog.getByLabel("RSS or Atom feed URL");
+  await trigger.click();
+  await expect(dialog).toBeVisible();
+  await expect(page.locator("h1", { hasText: "Your library" })).toBeVisible();
+  await expect(page).toHaveURL(/\/reader\/audiobooks$/);
+  await expect(dialog.getByText("Substack", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /Substack|PubMed|Discover/ })).toHaveCount(0);
+  await expect(dialog.getByRole("article")).toHaveCount(0);
+  await input.fill("Computer vision");
+  await input.press("Enter");
+  await expect(dialog.getByRole("alert")).toContainText("feed URL");
+  expect(following).toBe(false);
+  await input.fill(feedUrl);
+  await dialog.getByRole("button", { name: "Follow", exact: true }).click();
   await page.getByRole("button", { name: "Open in reader" }).click();
   await expect(page.getByText(/complete text of the small experiment/).first()).toBeVisible();
   await expect.poll(() => unread).toBe(false);
@@ -51,21 +86,31 @@ test("follow a writer, open without generating speech, resume and organize", asy
   await page.getByRole("button", { name: "Subscriptions", exact: true }).click();
   await page.getByRole("button", { name: "Mark unread" }).click();
   await expect(page.getByRole("button", { name: "Mark read" })).toBeVisible();
-  await page.getByRole("button", { name: "Manage", exact: true }).click();
+  await dialog.getByRole("button", { name: /^Manage/ }).click();
+  await expect(dialog.getByRole("button", { name: "Export OPML" })).toBeVisible();
+  await expect(page.getByText(/daily digest|email forwarding/i)).toHaveCount(0);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByPlaceholder("Choose or create a folder").fill("Essays");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText(/Essays · 1 unread/)).toBeVisible();
   expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true);
-  await page.getByRole("button", { name: "Discover", exact: true }).click();
-  await page.getByRole("button", { name: "arXiv", exact: true }).click();
-  await page.getByLabel("Find a source").fill("cs.CV");
-  await expect(page.getByText("arXiv · subject “cs.CV”")).toBeVisible();
-  await expect(page.getByText(/PubMed · subject/)).toHaveCount(0);
-  await page.getByRole("button", { name: "Latest", exact: false }).click();
+  const search = dialog.getByLabel("Search your feeds");
+  await search.fill("unrelated");
+  await expect(dialog.getByText("No feeds match your search.")).toBeVisible();
+  await search.fill("essays");
+  await dialog.getByRole("button", { name: "Field Notes" }).click();
+  await expect(dialog.getByLabel("Filter by source or folder")).toHaveValue("1");
   await page.getByRole("button", { name: "Open in reader" }).click();
   await expect(page.getByText(/complete text of the small experiment/).first()).toBeVisible();
   await page.getByRole("button", { name: "Subscriptions", exact: true }).click();
-  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await dialog.getByRole("button", { name: "Close subscriptions" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
   await expect(page.getByText("A small experiment", { exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "Add content", exact: true }).click();
+  await page.getByRole("dialog", { name: "Add reading" }).getByRole("button", { name: /^Subscriptions/ }).click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Your library" })).toBeVisible();
 });
