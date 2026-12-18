@@ -139,6 +139,8 @@ export default function SubscriptionsDialog({
 }) {
   const [managing, setManaging] = useState(false);
   const [url, setUrl] = useState(initialUrl);
+  const address = feedAddress(url);
+  const showPreview = address && address !== url.trim() && address !== `https://${url.trim()}`;
   const [query, setQuery] = useState("");
   const [data, setData] = useState<Inbox>();
   const [loadError, setLoadError] = useState("");
@@ -234,7 +236,6 @@ export default function SubscriptionsDialog({
   }
 
   function follow() {
-    const address = feedAddress(url);
     if (!token && !url.trim()) {
       signIn("");
       return;
@@ -308,7 +309,7 @@ export default function SubscriptionsDialog({
               follow();
             }}
           >
-            <label htmlFor="feed-address">RSS or Atom feed URL</label>
+            <label htmlFor="feed-address">RSS, Atom, or Substack URL</label>
             <div className={styles.add}>
               <input
                 id="feed-address"
@@ -319,7 +320,8 @@ export default function SubscriptionsDialog({
                 autoComplete="off"
                 spellCheck={false}
                 maxLength={2048}
-                placeholder="Paste a public feed link"
+                placeholder="Paste a feed or Substack profile link"
+                aria-describedby="feed-preview"
                 value={url}
                 disabled={!!busy}
                 onChange={(event) => {
@@ -333,7 +335,10 @@ export default function SubscriptionsDialog({
                 {!token ? "Sign in to follow" : busy === "follow" ? "Adding…" : "Follow"}
               </button>
             </div>
-            {(!token || data?.sources.length === 0) && (
+            <div id="feed-preview" role="status" className={styles.preview}>
+              {showPreview && <><strong>Substack RSS feed</strong> {address}</>}
+            </div>
+            {!showPreview && (!token || data?.sources.length === 0) && (
               <div className={styles.examples}>
                 <span>Examples</span>
                 {platforms.map((name) => (

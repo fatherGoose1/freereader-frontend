@@ -2,7 +2,9 @@
 
 Choose **Subscriptions** in the library or in **Add content**. Both open
 the same modal. Existing `/reader/audiobooks#subscriptions` links open it too.
-Sign in, paste a public RSS or Atom feed URL and choose **Follow**.
+Sign in, paste a public RSS or Atom feed URL or a Substack link and choose **Follow**.
+For `substack.com/@handle`, the modal previews `https://handle.substack.com/feed`.
+If the publication uses a different name, paste its publication URL instead.
 Platform badges are illustrative. There is no suggested feed list.
 PubMed's [robots rules](https://pubmed.ncbi.nlm.nih.gov/robots.txt) disallow
 automated retrieval of `/rss` links. Existing PubMed searches use E-utilities.

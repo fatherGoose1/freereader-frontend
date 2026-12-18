@@ -11,7 +11,17 @@ export type Inbox = { sources: Source[]; items: Article[]; more: boolean };
 export type Filters = { source: string; folder: string; unread: boolean; page: number };
 export const allItems: Filters = { source: "", folder: "", unread: false, page: 0 };
 
-// Preserve the feed path and query exactly. The server validates public access.
+function substackFeed(url: URL) {
+  const { hostname, pathname } = url;
+  if (hostname === "substack.com" || hostname === "www.substack.com") {
+    const profile = pathname.match(/^\/@([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\/?$/i);
+    if (profile) return `https://${profile[1].toLowerCase()}.substack.com/feed`;
+  } else if (/^[a-z0-9-]+\.substack\.com$/.test(hostname) && /^\/(?:about\/?|archive\/?|p\/[^/]+\/?)?$/.test(pathname)) {
+    return `https://${hostname}/feed`;
+  }
+}
+
+// Preserve direct feed paths and queries. The server validates public access.
 export function feedAddress(input: string) {
   const value = input.trim();
   if (!value || /[\s\\]/.test(value)) return null;
@@ -21,7 +31,7 @@ export function feedAddress(input: string) {
     if (!url.hostname.includes(".") || url.username || url.password || url.port || address.length > 2048) return null;
     if (/\/private(?:\/|$)/i.test(url.pathname) ||
       [...url.searchParams.keys()].some((key) => /token|password|secret|signature|api.?key|oauth|access_key|^auth$|^key$/i.test(key))) return null;
-    return address;
+    return substackFeed(url) ?? address;
   } catch {
     return null;
   }
@@ -46,7 +56,7 @@ export function license(url: string | null) {
 export function feedMessage(code: string) {
   const messages: Record<string, string> = {
     invalid_xml: "This link didn’t return valid feed XML.",
-    invalid_url: "Paste a public RSS or Atom feed URL.",
+    invalid_url: "Paste a public feed URL or a Substack link.",
     restricted: "This publisher or address doesn’t allow access.",
     not_feed: "No feed found. Try a direct feed link.",
     redirect_limit: "Too many redirects. Try the publisher’s direct RSS or Atom link.",

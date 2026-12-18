@@ -13,6 +13,27 @@ test("feed submission keeps the user's path and query and rejects non-links", ()
   }
 });
 
+test("Substack profiles and publication pages resolve to the public RSS feed", () => {
+  const feed = "https://raphaelsebban.substack.com/feed";
+  for (const link of [
+    "https://substack.com/@raphaelsebban",
+    " www.substack.com/@RaphaelSebban/?utm_source=share#profile ",
+    "raphaelsebban.substack.com",
+    "https://raphaelsebban.substack.com/p/a-post?utm_source=share",
+    "https://raphaelsebban.substack.com/archive/",
+    feed,
+  ]) assert.equal(feedAddress(link), feed);
+  assert.equal(feedAddress("substack.com/@my-notes2"), "https://my-notes2.substack.com/feed");
+  assert.equal(feedAddress("https://substack.com/@writer?token=secret"), null);
+  for (const link of [
+    `${feed}?lang=en`,
+    "https://substack.com.evil.example/@writer",
+    "https://notsubstack.com/@writer",
+    "https://substack.com/@writer.example",
+    "https://substack.com/@writer%2Fother",
+  ]) assert.equal(feedAddress(link), link);
+});
+
 test("feed search only matches the reader's sources by name, folder or URL", () => {
   const feed = { title: "Renée’s Notes", url: "https://example.org/feed", folder: "Essays" } as Source;
   assert.deepEqual(searchSources([feed], "renee's essays"), [feed]);

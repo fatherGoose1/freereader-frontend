@@ -11,16 +11,17 @@ test("existing subscription links reopen the modal without automatically followi
   });
   await page.goto("/reader/audiobooks?view=subscriptions");
   const dialog = page.getByRole("dialog", { name: "Subscriptions" });
-  await expect(dialog.getByLabel("RSS or Atom feed URL")).toHaveValue("https://example.org/rss");
+  const input = dialog.getByLabel("RSS, Atom, or Substack URL");
+  await expect(input).toHaveValue("https://example.org/rss");
   await expect(page).toHaveURL(/\/reader\/audiobooks$/);
   await dialog.getByRole("button", { name: "Sign in to follow" }).click();
   await expect(page.getByRole("dialog", { name: "Sign in to follow feeds" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(dialog.getByLabel("RSS or Atom feed URL")).toHaveValue("https://example.org/rss");
+  await expect(input).toHaveValue("https://example.org/rss");
   await page.mouse.click(3, 3);
   await expect(dialog).toHaveCount(0);
   await page.goto("/reader/audiobooks#subscriptions");
-  await expect(dialog.getByLabel("RSS or Atom feed URL")).toHaveValue("");
+  await expect(input).toHaveValue("");
   expect(requests).toBe(0);
 });
 
@@ -41,7 +42,7 @@ test("paste a feed in the library modal, read, search and organize", async ({ pa
   await page.route("**/api/reader-lms/**", (route) => route.fulfill({ json: { connections: [], available: {} } }));
   await page.route("**/api/telemetry", (route) => route.fulfill({ status: 202, json: {} }));
   let following = false, unread = true, folder = "", speech = 0;
-  const feedUrl = "https://example.org/my-public-feed.xml?lang=en";
+  const feedUrl = "https://raphaelsebban.substack.com/feed";
   await page.route("**/api/*tts*", (route) => { speech++; return route.abort(); });
   await page.route("**/api/reader-feeds/**", async (route) => {
     const req = route.request();
@@ -65,7 +66,7 @@ test("paste a feed in the library modal, read, search and organize", async ({ pa
   await expect(page.getByRole("button", { name: "Account settings" })).toBeVisible();
   const trigger = page.getByRole("button", { name: /^Subscriptions/ });
   const dialog = page.getByRole("dialog", { name: "Subscriptions" });
-  const input = dialog.getByLabel("RSS or Atom feed URL");
+  const input = dialog.getByLabel("RSS, Atom, or Substack URL");
   await trigger.click();
   await expect(dialog).toBeVisible();
   await expect(page.locator("h1", { hasText: "Your library" })).toBeVisible();
@@ -77,8 +78,16 @@ test("paste a feed in the library modal, read, search and organize", async ({ pa
   await input.press("Enter");
   await expect(dialog.getByRole("alert")).toContainText("feed URL");
   expect(following).toBe(false);
-  await input.fill(feedUrl);
+  await input.fill("https://substack.com/@raphaelsebban");
+  const preview = dialog.getByRole("status").filter({ hasText: "Substack RSS feed" });
+  await expect(preview).toContainText(feedUrl);
+  await expect(input).toHaveValue("https://substack.com/@raphaelsebban");
+  expect(following).toBe(false);
+  await input.fill("https://example.org/my-public-feed.xml?lang=en");
+  await expect(preview).toHaveCount(0);
+  await input.fill("https://substack.com/@raphaelsebban");
   await dialog.getByRole("button", { name: "Follow", exact: true }).click();
+  await expect(preview).toHaveCount(0);
   await page.getByRole("button", { name: "Open in reader" }).click();
   await expect(page.getByText(/complete text of the small experiment/).first()).toBeVisible();
   await expect.poll(() => unread).toBe(false);

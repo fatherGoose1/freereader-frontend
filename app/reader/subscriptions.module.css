@@ -37,6 +37,8 @@
 }
 .hub .add input { flex: 1 1 230px; font-size: 16px; }
 .add input::placeholder { color: #77869f; font-size: 14px; }
+.preview:not(:empty) { margin: 12px 0 16px; padding: 10px 13px; color: #334f9e; background: #eff4ff; border-radius: 9px; font-size: 13px; }
+.preview strong { display: block; font-weight: 600; }
 .examples { gap: 6px; margin: 13px 0 22px; color: var(--muted); font-size: 12px; }
 .examples span:first-child { margin-right: 3px; }
 .examples span + span { padding: 4px 9px; border-radius: 20px; background: var(--app-grouped); font-weight: 500; }
