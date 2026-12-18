@@ -7,11 +7,11 @@ import "./globals.css";
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.freereader.io"),
   title: {
-    default: "FreeReader — Text to speech for books and documents",
+    default: "FreeReader — The reading hub of the internet",
     template: "%s — FreeReader",
   },
   description:
-    "Listen to books, documents, articles, and Reddit threads on the web, iPhone, and Chrome. One hour of free listening per day, with unlimited audiobook audio on Gold.",
+    "Bring PDFs, EPUBs, textbooks, reports, articles, RSS feeds, and files from Google Drive, OneDrive, SharePoint, and Dropbox into one listening feed. FreeReader reads it all aloud on web, iPhone, and Chrome.",
   icons: { icon: "/icon.svg?v=3" },
   manifest: "/manifest.webmanifest",
 };

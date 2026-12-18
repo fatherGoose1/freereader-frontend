@@ -1,0 +1,274 @@
+.section {
+  position: relative;
+  padding: 82px 0 78px;
+  background:
+    radial-gradient(760px 400px at 88% 0%, rgba(89, 124, 255, 0.07), transparent 70%),
+    linear-gradient(180deg, #ffffff 0%, #f7f9ff 100%);
+  border-bottom: 1px solid #e7ecf7;
+  scroll-margin-top: 84px;
+}
+
+.inner {
+  position: relative;
+}
+
+.head {
+  margin-bottom: 40px;
+}
+
+.head h2 {
+  margin: 0;
+  color: #17203a;
+  font-size: clamp(34px, 4.1vw, 52px);
+  font-weight: 650;
+  line-height: 1.06;
+  letter-spacing: -0.045em;
+}
+
+.head h2 em {
+  display: block;
+  color: var(--forest);
+  font-family: var(--serif);
+  font-size: 1.03em;
+  font-style: italic;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  align-items: stretch;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 26px 24px 24px;
+  background: #ffffff;
+  border: 1px solid #e3e9f5;
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(23, 32, 58, 0.03), 0 14px 36px rgba(32, 52, 104, 0.055);
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.card:hover {
+  border-color: #cfdbf3;
+  box-shadow: 0 1px 2px rgba(23, 32, 58, 0.03), 0 20px 44px rgba(32, 52, 104, 0.09);
+  transform: translateY(-3px);
+}
+
+.cloudCard {
+  background:
+    radial-gradient(130% 90% at 0% 0%, rgba(74, 222, 128, 0.07), transparent 46%),
+    #ffffff;
+}
+
+.feedCard {
+  background:
+    radial-gradient(130% 90% at 100% 0%, rgba(251, 146, 60, 0.075), transparent 46%),
+    #ffffff;
+}
+
+.formatsCard {
+  background:
+    radial-gradient(130% 90% at 100% 0%, rgba(111, 107, 255, 0.075), transparent 46%),
+    #ffffff;
+}
+
+.cardEyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  color: #5d6b85;
+  font-size: 10.5px;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.eyebrowDot {
+  width: 7px;
+  height: 7px;
+  background: #35b878;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px rgba(53, 184, 120, 0.12);
+}
+
+.eyebrowDotWarm {
+  background: #f58a3c;
+  box-shadow: 0 0 0 4px rgba(245, 138, 60, 0.13);
+}
+
+.eyebrowDotCyan {
+  background: #6c72ff;
+  box-shadow: 0 0 0 4px rgba(108, 114, 255, 0.13);
+}
+
+.card h3 {
+  margin: 0;
+  color: #18223b;
+  font-size: clamp(20px, 1.9vw, 23px);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.032em;
+}
+
+.card > p {
+  margin: 8px 0 0;
+  color: #5d6a82;
+  font-size: 13.8px;
+  line-height: 1.5;
+}
+
+.tileGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 22px;
+}
+
+.tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 11px 12px;
+  background: #f7f9fe;
+  border: 1px solid #e8edf8;
+  border-radius: 13px;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.card:hover .tile {
+  background: #f4f7ff;
+  border-color: #dce5f6;
+}
+
+.iconWell {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px rgba(23, 32, 58, 0.05);
+  place-items: center;
+}
+
+.iconWell svg {
+  display: block;
+  width: 68%;
+  height: 68%;
+}
+
+.iconWellDrive {
+  background: linear-gradient(145deg, #effdf4, #e6f7ff);
+}
+
+.iconWellWarm {
+  background: linear-gradient(145deg, #fff4e8, #fff1e2);
+}
+
+.iconWellViolet {
+  background: linear-gradient(145deg, #f4efff, #f0f2ff);
+}
+
+.iconWellDocs {
+  background: linear-gradient(145deg, #f2f4ff, #eef9ff);
+}
+
+.tile strong,
+.feedRow strong {
+  display: block;
+  overflow: hidden;
+  color: #1b253f;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feedList {
+  display: grid;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 22px;
+}
+
+.feedRow {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 12px;
+  background: #f9f8fe;
+  border: 1px solid #eceaf8;
+  border-radius: 13px;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.feedCard:hover .feedRow {
+  background: #f7f5ff;
+  border-color: #e1def6;
+}
+
+.feedRow .iconWell {
+  width: 34px;
+  height: 34px;
+}
+
+.feedRow strong {
+  font-size: 13.5px;
+}
+
+@media (max-width: 940px) {
+  .section {
+    padding: 70px 0 64px;
+  }
+
+  .head {
+    margin-bottom: 32px;
+  }
+
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    width: min(100%, 540px);
+    margin-inline: auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .section {
+    padding: 58px 0 54px;
+  }
+
+  .head {
+    margin-bottom: 28px;
+  }
+
+  .card {
+    padding: 22px 18px 20px;
+    border-radius: 18px;
+  }
+
+  .tileGrid {
+    padding-top: 18px;
+  }
+
+  .feedList {
+    padding-top: 18px;
+  }
+}
+
+@media (max-width: 420px) {
+  .tileGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

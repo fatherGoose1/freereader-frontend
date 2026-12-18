@@ -2,16 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import CtaButton from "../components/CtaButton";
 import HeroDemo from "../components/HeroDemo";
-import HeroPhoneVideo from "../components/HeroPhoneVideo";
 import AppDownloadButtons from "../components/AppDownloadButtons";
 import FeedbackCarousel from "../components/FeedbackCarousel";
 import ReadingSupportSection from "../components/ReadingSupportSection";
+import HubHero from "../components/HubHero";
+import SourcesSection from "../components/SourcesSection";
 import { SPEECH_LANGUAGES } from "../languages";
 import { siteUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: { absolute: "FreeReader — Listen to books, documents, and articles" },
-  description: "Listen with FreeReader on the web, iPhone, or Chrome. One hour of free audio each day; Gold offers unlimited audiobook listening for $39/year or $5/month.",
+  title: { absolute: "FreeReader — The reading hub of the internet" },
+  description:
+    "Bring PDFs, EPUBs, textbooks, reports, articles, RSS feeds, and files from Google Drive, OneDrive, SharePoint, and Dropbox into one listening feed. FreeReader reads it all aloud on web, iPhone, and Chrome.",
   alternates: { canonical: "/" },
 };
 
@@ -29,7 +31,8 @@ export default function Home() {
     "@type": "SoftwareApplication",
     name: "FreeReader",
     url: siteUrl,
-    description: "Text-to-speech reading for books, documents, articles, and Reddit threads.",
+    description:
+      "The reading hub of the internet. Bring PDFs, EPUBs, textbooks, reports, articles, RSS feeds, and files from Google Drive, OneDrive, SharePoint, and Dropbox into one listening feed.",
     applicationCategory: "EducationalApplication",
     operatingSystem: "Web, iOS, Chrome",
     installUrl: [
@@ -45,42 +48,22 @@ export default function Home() {
   return (
     <main className="landing">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(appStructuredData) }} />
-      <section className="hero-section">
-        <div className="hero wrap">
-          <div className="hero-copy">
-            {/* <span className="eyebrow hero-eyebrow"><i /> Audiobooks + video voiceovers</span> */}
-            <h1 aria-label="Faster than Speechify, ElevenReader, or NaturalReader. Less than 1/3 the price.">
-              Faster than
-              <span className="hero-comparison">
-                <em className="hero-competitor" aria-hidden="true">
-                  <span>Speechify</span>
-                  <span>ElevenReader</span>
-                  <span>NaturalReader</span>
-                </em>
-              </span>
-              less than <strong className="hero-price-fraction">1/3</strong> the price.
-            </h1>
-            <p className="lead">
-              Listen to books, documents, and articles in seconds, with natural voices and accessibility features to make reading easy.
-            </p>
-            <div className="hero-actions">
-              <AppDownloadButtons />
-              <Link className="button audiobook-cta" href="/reader/audiobooks">Web App <ArrowIcon /></Link>
-            </div>
-          </div>
-          <div className="hero-shot">
-            <HeroPhoneVideo />
-          </div>
-        </div>
-      </section>
+      <HubHero />
+
+      <SourcesSection />
 
       <section className="reader-feedback" aria-label="What Our Readers Say">
         <FeedbackCarousel />
       </section>
 
-      <section className="section audiobook-story" id="how" aria-labelledby="audiobook-story-heading">
+      <section className="section audiobook-story" id="demo" aria-labelledby="audiobook-story-heading">
         <div className="wrap audiobook-story-layout">
+          <span className="eyebrow">Hear it for yourself</span>
           <h2 id="audiobook-story-heading">Try it with any language</h2>
+          <p className="audiobook-story-lead">
+            Paste a passage and hear it read aloud. FreeReader detects the language automatically and picks a natural
+            voice from its library of 32 languages.
+          </p>
           <HeroDemo />
         </div>
       </section>
@@ -90,25 +73,52 @@ export default function Home() {
       <section className="section" aria-labelledby="listening-questions-heading">
         <div className="wrap pricing-faq listening-faq">
           <h2 id="listening-questions-heading">Questions about FreeReader</h2>
+          <h3>What is FreeReader?</h3>
+          <p>
+            FreeReader is the reading hub of the internet. It brings your documents, books, articles, feeds, and cloud
+            files into one listening feed and reads them aloud in natural voices — so you can listen instead of read,
+            or follow along as you hear every word.
+          </p>
+          <h3>What can I import into FreeReader?</h3>
+          <p>
+            Almost anything you want to read: PDFs, EPUBs, textbooks, reports, articles, and RSS feeds, plus files from
+            Google Drive, OneDrive, SharePoint, and Dropbox. You can also paste text directly or upload documents from
+            your device.
+          </p>
           <h3>Is FreeReader free?</h3>
-          <p>Yes. Listen for up to one hour a day for free. <Link href="/pricing">FreeReader Gold</Link> gives you unlimited audiobook listening for $39 per year or $5 per month.</p>
-          <h3>Does FreeReader help with Dyslexia and ADHD?</h3>
-          <p>Yes, FreeReader was specifically built with dyslexic and ADHD readers in mind. FreeReader supports word-level highlighting to help with focus and dyslexic-friendly fonts, screen tinting, and word spacing controls.</p>
-          <h3>Is FreeReader available on iPhone?</h3>
-          <p>Yes. <a href="https://apps.apple.com/app/voicereader-text-to-speech/id6808351587">Download FreeReader on the App Store</a>, or use the web reader in your browser.</p>
-          <h3>Does FreeReader read Google Docs?</h3>
-          <p>Yes, the FreeReader chrome extension can read both editable and public Google Docs.</p>
+          <p>
+            Yes. Listen for up to one hour a day for free. <Link href="/pricing">FreeReader Gold</Link> gives you
+            unlimited audiobook listening for $39 per year or $5 per month.
+          </p>
+          <h3>Does FreeReader help with dyslexia and ADHD?</h3>
+          <p>
+            Yes, FreeReader was specifically built with dyslexic and ADHD readers in mind. FreeReader supports
+            word-level highlighting to help with focus and dyslexic-friendly fonts, screen tinting, and word spacing
+            controls.
+          </p>
+          <h3>Is FreeReader available on iPhone and Chrome?</h3>
+          <p>
+            Yes. <a href="https://apps.apple.com/app/voicereader-text-to-speech/id6808351587">Download FreeReader on the App Store</a>,
+            add the <a href="https://chromewebstore.google.com/detail/freereader-text-to-speech/nkndgadokffoldebphmdphjepcedcakc">FreeReader Chrome extension</a>,
+            or use the web reader in your browser. Your library and place follow you across them.
+          </p>
           <h3>Does FreeReader work for schools?</h3>
-          <p>Yes. <Link href="/school">FreeReader EDU</Link> helps students who struggle with reading listen and follow along with assigned materials.</p>
-          <h3>Can I listen to Reddit threads?</h3>
-          <p>Yes. The <a href="https://chromewebstore.google.com/detail/freereader-text-to-speech/nkndgadokffoldebphmdphjepcedcakc">FreeReader Chrome extension</a> reads Reddit threads aloud with a different voice for each user. You can also listen to web pages.</p>
+          <p>
+            Yes. <Link href="/school">FreeReader EDU</Link> helps students who struggle with reading listen and follow
+            along with assigned materials.
+          </p>
         </div>
       </section>
 
       <section className="section language-section" aria-labelledby="languages-heading">
         <div className="wrap language-layout">
           <div className="language-copy">
+            <span className="eyebrow">Every kind of reading</span>
             <h2 id="languages-heading">Listen in {SPEECH_LANGUAGES.length} languages.</h2>
+            <p>
+              From textbooks and reports to novels and morning feeds, FreeReader finds a natural voice for whatever
+              you bring in.
+            </p>
             <CtaButton />
           </div>
           <ul className="language-list">
@@ -122,8 +132,8 @@ export default function Home() {
       <section className="final-cta">
         <div className="wrap final-cta-inner">
           <span className="eyebrow">Ready when you are</span>
-          <h2>Give your words a voice.</h2>
-          <p>Listen in your browser, on iPhone, or with the FreeReader Chrome extension. Start with one free hour each day.</p>
+          <h2>Bring anything.<br />Hear it anywhere.</h2>
+          <p>Start with one free hour every day. Your books, documents, articles, and feeds — one listening feed, wherever you are.</p>
           <div className="final-actions">
             <Link className="button" href="/reader/audiobooks">Start listening <ArrowIcon /></Link>
             <AppDownloadButtons />

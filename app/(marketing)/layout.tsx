@@ -13,7 +13,7 @@ export default function MarketingLayout({ children }: Readonly<{ children: React
             <span>FreeReader</span>
           </Link>
           <div className="links">
-            <Link href="/#how">Explore tools</Link>
+            <Link href="/#sources">Explore sources</Link>
             <Link href="/blog">Blog</Link>
             <Link href="/privacy">Privacy</Link>
             <Link href="/support">Support</Link>
@@ -28,7 +28,7 @@ export default function MarketingLayout({ children }: Readonly<{ children: React
         <div className="wrap footer-main">
           <div className="footer-brand">
             <Link className="brand" href="/"><BrandMark /><span>FreeReader</span></Link>
-            <p>Text to speech for the books you read and the videos you create.</p>
+            <p>The reading hub of the internet. Bring anything you want to read and hear it out loud.</p>
           </div>
           <div className="footer-links">
             <div><strong>Product</strong><Link href="/reader/audiobooks">Audiobook reader</Link><Link href="/pricing">Pricing</Link><Link href="/school">For schools</Link><Link href="/authors/submissions">Author publishing</Link><Link href="/#languages-heading">Languages</Link></div>
