@@ -61,7 +61,7 @@
   align-items: center;
   width: min(1180px, calc(100% - 48px));
   margin-inline: auto;
-  padding-block: clamp(46px, 5.2vw, 68px) clamp(18px, 2.8vw, 30px);
+  padding-block: clamp(38px, 4.4vw, 56px) clamp(14px, 2vw, 22px);
 }
 
 .copy {
@@ -217,12 +217,17 @@
   outline-offset: 3px;
 }
 
+.visual {
+  position: relative;
+  width: 100%;
+  max-width: 960px;
+  margin-top: clamp(4px, 1.1vw, 10px);
+}
+
 .stage {
   position: relative;
   width: 100%;
-  max-width: 1000px;
   aspect-ratio: 2 / 1;
-  margin-top: clamp(8px, 1.8vw, 20px);
   container-type: inline-size;
   pointer-events: none;
   user-select: none;
@@ -279,6 +284,46 @@
   text-shadow: 0 1px 8px rgba(4, 8, 20, 0.9);
   white-space: nowrap;
   transform: translateX(-50%);
+}
+
+.stats {
+  position: absolute;
+  z-index: 4;
+  top: 66%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  width: max-content;
+  max-width: calc(100% - 28px);
+  margin: 0;
+  padding: 0;
+  color: #aebbd8;
+  font-size: clamp(12px, 1.1vw, 13.5px);
+  line-height: 1.4;
+  list-style: none;
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
+.stats li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0 clamp(14px, 2vw, 24px);
+  white-space: nowrap;
+}
+
+.stats li + li {
+  border-left: 1px solid rgba(158, 180, 230, 0.22);
+}
+
+.stats strong {
+  color: #eff4ff;
+  font-size: 1.15em;
+  font-weight: 700;
+  letter-spacing: -0.015em;
 }
 
 @media (max-width: 760px) {
@@ -348,10 +393,30 @@
     font-size: 13.5px;
   }
 
-  .stage {
+  .visual {
     max-width: 370px;
-    aspect-ratio: 1 / 1;
     margin-top: 4px;
+  }
+
+  .stage {
+    aspect-ratio: 1 / 1;
+  }
+
+  .stats {
+    top: 66.5%;
+    flex-direction: column;
+    gap: 3px;
+    max-width: calc(100% - 32px);
+    font-size: 11px;
+    line-height: 1.25;
+  }
+
+  .stats li {
+    padding: 0;
+  }
+
+  .stats li + li {
+    border-left: 0;
   }
 
   .node {
@@ -361,6 +426,18 @@
   .label {
     top: calc(100% + 5px);
     font-size: 9.5px;
+  }
+}
+
+@media (max-width: 360px) {
+  .stats {
+    gap: 2px;
+    font-size: 9px;
+    line-height: 1.2;
+  }
+
+  .stats li {
+    gap: 4px;
   }
 }
 

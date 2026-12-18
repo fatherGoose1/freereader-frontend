@@ -6,13 +6,13 @@ const VISUAL_LABEL =
 test("landing hero presents the reading hub, flowing light field, and primary actions", async ({ page }) => {
   await page.goto("/");
   const hero = page.locator("main > section").first();
-  const heading = hero.getByRole("heading", { level: 1, name: "Anything on the internet. Read aloud." });
+  const heading = hero.getByRole("heading", { level: 1, name: "Anything on the internet read aloud." });
   await expect(heading).toBeVisible();
-  await expect(heading).toHaveText("Anything on the internet. Read aloud.");
+  await expect(heading).toHaveText("Anything on the internet read aloud.");
   await expect(
     hero.getByRole("heading", {
       level: 2,
-      name: "Stream your files, articles, PDFs, RSS feeds, and more and listen as if they were audiobooks.",
+      name: "Stream your files, articles, PDFs, RSS feeds, and listen to them as audiobooks.",
     }),
   ).toBeVisible();
 
@@ -34,6 +34,11 @@ test("landing hero presents the reading hub, flowing light field, and primary ac
   const secondFrame = await canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL());
   expect(secondFrame).not.toBe(firstFrame);
   await expect(hero.getByRole("button", { name: "Play the sample" })).toHaveCount(0);
+  const stats = hero.getByRole("list", { name: "FreeReader in numbers" });
+  await expect(stats).toBeVisible();
+  await expect(stats.getByRole("listitem")).toHaveCount(2);
+  await expect(stats).toContainText("50,000+ users");
+  await expect(stats).toContainText("10 million hours of audio generated");
 
   async function expectNoOverflow() {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);

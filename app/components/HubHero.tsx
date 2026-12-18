@@ -37,32 +37,43 @@ export default function HubHero() {
           </div>
         </div>
 
-        <div
-          className={styles.stage}
-          role="img"
-          aria-label="Light particles flowing from Google Drive, OneDrive, SharePoint, Dropbox, RSS feeds, articles, EPUBs, PDFs, textbooks, and reports into an animated audio waveform."
-        >
-          <FlowCanvas className={styles.canvas} />
-          {SOURCES.map((source, index) => {
-            const position = nodePercentPosition(index);
-            return (
-              <div
-                key={source.id}
-                className={styles.node}
-                style={{
-                  left: `${position.x}%`,
-                  top: `${position.y}%`,
-                  "--source-color": source.color,
-                } as CSSProperties}
-                aria-hidden="true"
-              >
-                <span className={styles.orb}>
-                  <SourceGlyph id={source.id} />
-                </span>
-                <span className={styles.label}>{source.label}</span>
-              </div>
-            );
-          })}
+        <div className={styles.visual}>
+          <div
+            className={styles.stage}
+            role="img"
+            aria-label="Light particles flowing from Google Drive, OneDrive, SharePoint, Dropbox, RSS feeds, articles, EPUBs, PDFs, textbooks, and reports into an animated audio waveform."
+          >
+            <FlowCanvas className={styles.canvas} />
+            {SOURCES.map((source, index) => {
+              const position = nodePercentPosition(index);
+              return (
+                <div
+                  key={source.id}
+                  className={styles.node}
+                  style={{
+                    left: `${position.x}%`,
+                    top: `${position.y}%`,
+                    "--source-color": source.color,
+                  } as CSSProperties}
+                  aria-hidden="true"
+                >
+                  <span className={styles.orb}>
+                    <SourceGlyph id={source.id} />
+                  </span>
+                  <span className={styles.label}>{source.label}</span>
+                </div>
+              );
+            })}
+          </div>
+
+          <ul className={styles.stats} aria-label="FreeReader in numbers">
+            <li>
+              <strong>50,000+</strong> users
+            </li>
+            <li>
+              <strong>10 million</strong> hours of audio generated
+            </li>
+          </ul>
         </div>
       </div>
     </section>
