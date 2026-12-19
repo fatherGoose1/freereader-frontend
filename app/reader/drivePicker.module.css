@@ -56,3 +56,33 @@
   .header { padding-block: 14px; }
   .name { font-size: 13px; }
 }
+
+/* Dark theme overrides (scoped) */
+/* Dark dialog styling shared by the Drive, Dropbox, and OneDrive pickers. */
+main[data-theme="dark"] .dialog { color: #eef4ff; }
+main[data-theme="dark"] .dialog button { color: #d6e3fb; }
+main[data-theme="dark"] .dialog button:hover:not(:disabled) { background: rgba(255, 255, 255, .08); }
+main[data-theme="dark"] .dialog .header h2 { color: #f5f8ff; }
+main[data-theme="dark"] .dialog .header span { color: #9fb0d0; }
+main[data-theme="dark"] .dialog .fileIntro { color: #9fb0d0; }
+main[data-theme="dark"] .dialog .path strong { color: #f2f7ff; }
+main[data-theme="dark"] .dialog .path button { color: #a9c4ff; }
+main[data-theme="dark"] .dialog .toolbar {
+  background: rgba(4, 9, 22, .42);
+  border-block-color: rgba(158, 183, 255, .14);
+}
+main[data-theme="dark"] .dialog .footer { border-top-color: rgba(158, 183, 255, .14); }
+main[data-theme="dark"] .dialog .count { color: #c3d2ed; background: rgba(255, 255, 255, .08); }
+main[data-theme="dark"] .dialog .row { color: #eef4ff; }
+main[data-theme="dark"] .dialog .row:hover:not(:disabled) { background: rgba(255, 255, 255, .05); }
+main[data-theme="dark"] .dialog .empty { color: #9fb0d0; }
+main[data-theme="dark"] .dialog .synced { color: #8fe3b0; background: rgba(76, 201, 130, .13); }
+main[data-theme="dark"] .dialog .pending { color: #a9c4ff; background: rgba(100, 138, 255, .14); }
+main[data-theme="dark"] .dialog .import { color: #cfe0ff; background: rgba(108, 142, 255, .16); }
+main[data-theme="dark"] .dialog .import:hover:not(:disabled) { background: rgba(108, 142, 255, .24); }
+main[data-theme="dark"] .dialog .import[data-done="true"] { color: #8fe3b0; background: rgba(76, 201, 130, .13); }
+main[data-theme="dark"] .dialog .primary { color: #fff; background: linear-gradient(135deg, #7092ff, #4167ea); }
+main[data-theme="dark"] .dialog .primary:hover:not(:disabled) { background: linear-gradient(135deg, #7a9aff, #486dec); }
+main[data-theme="dark"] .dialog .close { color: #bccfee; }
+main[data-theme="dark"] .dialog [role="alert"] { color: #ff9aa3; }
+main[data-theme="dark"] .dialog .footer { background: transparent; }

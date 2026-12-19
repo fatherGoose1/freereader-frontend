@@ -48,3 +48,24 @@ details[open] > .pronunciationSummary::before { transform: rotate(90deg); }
 .error { color: #a52b36; }
 .footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .footer button { min-height: 40px; padding: 8px; color: var(--app-blue); background: transparent; border: 0; }
+
+/* Dark reading settings popover */
+:global(main[data-theme="dark"]) .hint,
+:global(main[data-theme="dark"]) .popover small { color: #93a5c8; }
+:global(main[data-theme="dark"]) .content button { color: #d3e1fb; background: rgba(255, 255, 255, .06); border-color: rgba(163, 188, 255, .16); }
+:global(main[data-theme="dark"]) .content button:hover:not(:disabled) { background: rgba(255, 255, 255, .11); border-color: rgba(163, 188, 255, .28); }
+:global(main[data-theme="dark"]) .content section + section { border-top-color: rgba(163, 188, 255, .13); }
+:global(main[data-theme="dark"]) .field { color: #b6c6e5; }
+:global(main[data-theme="dark"]) .field input,
+:global(main[data-theme="dark"]) .field textarea { color: #f2f7ff; background: rgba(5, 10, 24, .55); border-color: rgba(163, 188, 255, .18); }
+:global(main[data-theme="dark"]) .editor,
+:global(main[data-theme="dark"]) .preview { background: rgba(5, 10, 24, .38); border-color: rgba(163, 188, 255, .14); }
+:global(main[data-theme="dark"]) .list li { border-bottom-color: rgba(163, 188, 255, .12); }
+:global(main[data-theme="dark"]) .empty { color: #9fb0d0; border-color: rgba(163, 188, 255, .22); }
+:global(main[data-theme="dark"]) .popover summary { color: #b6c6e5; }
+:global(main[data-theme="dark"]) .content .pronunciationSection { background: rgba(108, 142, 255, .12); border-color: rgba(163, 188, 255, .2); border-left-color: #86a4ff; }
+:global(main[data-theme="dark"]) .popover .pronunciationSummary { color: #dbe7ff; }
+:global(main[data-theme="dark"]) .popover .pronunciationSummary small { color: #cfe0ff; background: rgba(108, 142, 255, .18); border-color: rgba(163, 188, 255, .24); }
+:global(main[data-theme="dark"]) .original { color: #8ea0c3; }
+:global(main[data-theme="dark"]) .error { color: #ff9aa3; }
+:global(main[data-theme="dark"]) .footer button { color: #a9c4ff; }

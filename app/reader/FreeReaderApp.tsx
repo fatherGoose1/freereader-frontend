@@ -327,6 +327,55 @@ function folderPath(folder: LibraryFolder, folders: LibraryFolder[]): string {
   return names.join(" / ");
 }
 
+function folderDepth(folder: LibraryFolder, folders: LibraryFolder[]): number {
+  let depth = 0;
+  const seen = new Set([folder.id]);
+  let parentId = folder.parentId;
+  while (parentId) {
+    const parent = folders.find((value) => value.id === parentId);
+    if (!parent || seen.has(parent.id)) break;
+    depth += 1;
+    seen.add(parent.id);
+    parentId = parent.parentId;
+  }
+  return depth;
+}
+
+type AppTheme = "light" | "dark";
+const THEME_STORAGE_KEY = "freereader-app-theme";
+
+function SunIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+    </svg>
+  );
+}
+
+function MoonIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M20.2 14.1A8.4 8.4 0 0 1 9.9 3.8 8.5 8.5 0 1 0 20.2 14.1Z" />
+    </svg>
+  );
+}
+
+function ThemeSwitch({ theme, onChange }: { theme: AppTheme; onChange: (theme: AppTheme) => void }) {
+  return (
+    <div className={styles.themeSwitch} role="group" aria-label="Appearance">
+      <button type="button" className={styles.themeChoice} aria-pressed={theme === "light"} onClick={() => onChange("light")}>
+        <SunIcon />
+        <span>Light</span>
+      </button>
+      <button type="button" className={styles.themeChoice} aria-pressed={theme === "dark"} onClick={() => onChange("dark")}>
+        <MoonIcon />
+        <span>Dark</span>
+      </button>
+    </div>
+  );
+}
+
 export default function FreeReaderApp({ initialBook, managed }: { initialBook?: LibraryBook; managed?: ManagedReader } = {}) {
   const managedAudio = useRef(new Map<string, PreparedAudio>());
   const currentSpeechRate = useRef(managed?.speechRate ?? 1);
@@ -362,12 +411,16 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   const [libraryPage, setLibraryPage] = useState(1);
   const [libraryGridHeight, setLibraryGridHeight] = useState(0);
   const libraryGridRef = useRef<HTMLDivElement>(null);
-  const libraryScrollRef = useRef<number | null>(null);
+  const libraryMainRef = useRef<HTMLElement>(null);
+  const libraryToolbarRef = useRef<HTMLDivElement>(null);
+  const pageScrollPending = useRef(false);
   useEffect(() => { setLibraryPage(1); setLibraryGridHeight(0); }, [activeFolderId, librarySearch, librarySort]);
   useLayoutEffect(() => {
-    if (libraryScrollRef.current === null) return;
-    window.scrollTo({ top: libraryScrollRef.current, behavior: "instant" });
-    libraryScrollRef.current = null;
+    if (!pageScrollPending.current) return;
+    pageScrollPending.current = false;
+    const main = libraryMainRef.current;
+    if (main && main.scrollHeight > main.clientHeight + 1) main.scrollTo({ top: 0, behavior: "instant" });
+    else libraryToolbarRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
   }, [libraryPage]);
   const [textSize, setTextSize] = useState(20);
   const [compactSpacing, setCompactSpacing] = useState(false);
@@ -411,6 +464,17 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   const [attachingSource, setAttachingSource] = useState(false);
   const [sourceError, setSourceError] = useState("");
   const nativeFileInput = useRef<HTMLInputElement>(null);
+  const [theme, setTheme] = useState<AppTheme>("dark");
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === "light" || saved === "dark") setTheme(saved);
+    } catch { /* Storage can be unavailable in private contexts. */ }
+  }, []);
+  function changeTheme(next: AppTheme) {
+    setTheme(next);
+    try { localStorage.setItem(THEME_STORAGE_KEY, next); } catch { /* Theme still changes in memory. */ }
+  }
   const [organizingBook, setOrganizingBook] = useState<LibraryBook | null>(null);
   const [coverBusy, setCoverBusy] = useState(false);
   const [coverError, setCoverError] = useState("");
@@ -2973,6 +3037,9 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   const activeWord = highlightSpokenWords && playing && selected && spoken?.bookId === selected.id
     && spoken.index === selected.blocks[selected.position.blockIndex]?.index ? spoken.word : undefined;
 
+  const effectiveReadingBackground: ReadingBackground = theme === "dark"
+    && preferences.readingBackground === "white" && !preferences.readingBackgroundExplicit ? "dark" : preferences.readingBackground;
+  const readingAppearance = { ...preferences, readingBackground: effectiveReadingBackground };
   if (selected) {
     const articleUrl = selected.sourceIdentifier?.startsWith("feed:") && /^https?:\/\//i.test(selected.sourceUrl ?? "")
       ? selected.sourceUrl : undefined;
@@ -2989,7 +3056,8 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     const floatingPdfControls = selected.format === "pdf" && !!originalSource;
     return (
       <main className={`${styles.appShell} ${styles.readingShell} ${initialBook && !managed ? styles.embeddedReader : ""} ${fullScreenReading ? styles.fullScreenReading : ""}`}
-        style={fullScreenReading ? { backgroundColor: showNative && selected.format === "pdf" ? "#edf0f5" : READING_BACKGROUNDS[preferences.readingBackground].background } : undefined}
+        data-theme={theme}
+        style={fullScreenReading ? { backgroundColor: showNative && selected.format === "pdf" ? (theme === "dark" ? "#0b142b" : "#edf0f5") : READING_BACKGROUNDS[effectiveReadingBackground].background } : undefined}
         data-mobile-reader data-mobile-tools-expanded={mobileToolsExpanded} data-mobile-player-expanded={mobilePlayerExpanded}
         onClickCapture={(event) => { if (!panel) dialogTrigger.current = (event.target as Element).closest("button"); }}>
         <audio ref={audioRef} onTimeUpdate={onTimeUpdate} onSeeked={updateSpokenWord} onPlaying={startWordTracking} onPause={onAudioPaused} onEnded={onEnded} onError={() => {
@@ -3022,6 +3090,18 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
                 </select>
               </label>
             )}
+            {!managed && (
+              <button
+                type="button"
+                className={styles.readerThemeToggle}
+                onClick={() => changeTheme(theme === "dark" ? "light" : "dark")}
+                aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+                title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+              >
+                {theme === "dark" ? <SunIcon /> : <MoonIcon />}
+                <span>{theme === "dark" ? "Light mode" : "Dark mode"}</span>
+              </button>
+            )}
             {accountButton}
           </div>
         </div>
@@ -3042,7 +3122,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
           </aside>
           <article className={`${styles.readingPane} ${styles.nativePane} ${floatingPdfControls ? styles.pdfPane : ""}`}
             onPointerUp={captureReadingSelection} onKeyUp={captureReadingSelection}
-            style={!showNative ? { backgroundColor: READING_BACKGROUNDS[preferences.readingBackground].background } : undefined}>
+            style={!showNative ? { backgroundColor: READING_BACKGROUNDS[effectiveReadingBackground].background } : undefined}>
             <button type="button" className={styles.mobileToolsToggle} aria-label={mobileToolsExpanded ? "Collapse reading tools" : "Expand reading tools"} aria-expanded={mobileToolsExpanded} aria-controls="reader-reading-tools" onClick={() => setMobileToolsExpanded((expanded) => !expanded)}><ReaderIcon name={mobileToolsExpanded ? "close" : "more"} /></button>
             <div id="reader-reading-tools" className={styles.readingToolbar}>
               {supportsNative ? <div className={styles.viewToggle} role="group" aria-label="Reading view">
@@ -3081,7 +3161,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
               <button type="button" onClick={() => setReadingSelection(null)}>Cancel</button>
             </div>}
             {showNative ? originalSource
-              ? <NativeDocumentReader key={selected.id} book={selected} source={originalSource} textSize={textSize} openDyslexic={openDyslexic} appearance={preferences} spokenWord={activeWord} onNavigate={goToBlock} />
+              ? <NativeDocumentReader key={selected.id} book={selected} source={originalSource} textSize={textSize} openDyslexic={openDyslexic} appearance={readingAppearance} spokenWord={activeWord} onNavigate={goToBlock} />
               : <div className={styles.nativeNotice}>
                 {!sourceLoaded ? <p role="status">Opening original document…</p> : <>
                   <strong>Open this book in its original layout</strong>
@@ -3091,7 +3171,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
                   {sourceError && <p role="alert">{sourceError}</p>}
                 </>}
               </div>
-              : <ContinuousReader key={selected.id} book={selected} textSize={textSize} openDyslexic={openDyslexic} appearance={preferences} spokenWord={activeWord} onNavigate={goToBlock} paper={supportsNative}
+              : <ContinuousReader key={selected.id} book={selected} textSize={textSize} openDyslexic={openDyslexic} appearance={readingAppearance} spokenWord={activeWord} onNavigate={goToBlock} paper={supportsNative}
                   navigationJump={navigationJump?.bookId === selected.id && navigationJump.index === selected.position.blockIndex ? navigationJump : null} />}
           </article>
         </div>
@@ -3209,12 +3289,12 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
             <div className={styles.backgroundPicker} role="group" aria-label="Reading background">
               <strong>Background color &amp; screen tint</strong>
               <div>{(Object.entries(READING_BACKGROUNDS) as [ReadingBackground, typeof READING_BACKGROUNDS[ReadingBackground]][]).map(([key, item]) => (
-                <button key={key} type="button" aria-pressed={preferences.readingBackground === key} onClick={() => changePreferences((current) => ({ ...current, readingBackground: key }))}>
+                <button key={key} type="button" aria-pressed={effectiveReadingBackground === key} onClick={() => changePreferences((current) => ({ ...current, readingBackground: key, readingBackgroundExplicit: true }))}>
                   <span className={styles.backgroundSwatch} style={{ backgroundColor: item.background }} aria-hidden="true" />{item.label}
                 </button>
               ))}</div>
             </div>
-            <div className={styles.fontPreview} aria-label="Live reading preview" style={{ ...readingColors(preferences.readingBackground),
+            <div className={styles.fontPreview} aria-label="Live reading preview" style={{ ...readingColors(effectiveReadingBackground),
               fontFamily: openDyslexic ? '"FreeReader OpenDyslexic", sans-serif' : 'Georgia, "Times New Roman", serif',
               fontSize: textSize * (openDyslexic ? 0.85 : 1), lineHeight: preferences.lineSpacing ?? (compactSpacing ? 1.75 : 1.85),
               wordSpacing: `${preferences.wordSpacing}em` }}>
@@ -3260,39 +3340,83 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   const deletingFolderContents = panel === "deleteFolder" && activeFolder ? folderContents(activeFolder, folders, books) : undefined;
   const folderDocumentCount = deletingFolderContents?.books.length ?? 0;
   function changeLibraryPage(page: number) {
-    libraryScrollRef.current = window.scrollY;
+    pageScrollPending.current = true;
     setLibraryGridHeight(Math.max(libraryGridHeight, libraryGridRef.current?.getBoundingClientRect().height ?? 0));
     setLibraryPage(page);
   }
   return (
-    <main className={styles.appShell} onClickCapture={(event) => { if (!panel && !organizingBook) dialogTrigger.current = (event.target as Element).closest("button"); }}>
-      <header className={styles.libraryHero} inert={!!panel || !!organizingBook || scanOpen}>
-        <Link href="/" className={styles.libraryBrand} aria-label="FreeReader home">
-          <span className={styles.appMark} aria-hidden="true"><i /><i /><i /><i /></span>
-          <span>FreeReader</span>
-        </Link>
-        <div className={styles.actions}>
-          {showUpgradePrompts && <button type="button" className={styles.librarySignIn} onClick={() => setUpgradeOpen(true)}>Get {ENHANCED_TIER_NAME}</button>}
-          {authReady && !session && <button type="button" className={styles.librarySignIn} onClick={() => void signIn()}>Sign in</button>}
-          <button className={styles.primaryAction} onClick={() => setPanel("add")}><ReaderIcon name="plus" /> Add content</button>
-          {accountButton}
+    <main className={`${styles.appShell} ${styles.libraryShell}`} data-theme={theme} onClickCapture={(event) => { if (!panel && !organizingBook) dialogTrigger.current = (event.target as Element).closest("button"); }}>
+      <div className={styles.libraryFrame} inert={!!panel || !!organizingBook || scanOpen}>
+        <aside className={styles.librarySidebar} aria-label="Library sidebar">
+          <div className={styles.sidebarBrandRow}>
+            <Link href="/" className={styles.libraryBrand} aria-label="FreeReader home">
+              <span className={styles.appMark} aria-hidden="true"><i /><i /><i /><i /></span>
+              <span>FreeReader</span>
+            </Link>
+          </div>
+          <button type="button" className={`${styles.primaryAction} ${styles.addContentButton}`} onClick={() => setPanel("add")}><ReaderIcon name="plus" /> Add content</button>
           <input ref={fileInputRef} hidden type="file" accept={IMPORT_ACCEPT} onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = "";
             if (file) void importDocument(file);
           }} />
-        </div>
-      </header>
-      {christmasBanner}
-      {accountNotice}
-      <div className={styles.libraryLayout} inert={!!panel || !!organizingBook || scanOpen}>
-        <section className={styles.shelf}>
-          <div className={styles.workspaceHeading}>
-            <div>
-              <h1>Your library</h1>
+          <nav className={styles.sidebarNav} aria-label="Library sections">
+            <button
+              type="button"
+              className={styles.sideNavButton}
+              aria-current={!activeFolderId && !search ? "page" : undefined}
+              onClick={() => { setActiveFolderId(null); setLibrarySearch(""); }}
+            >
+              <ReaderIcon name="book" />
+              <span>All reading</span>
+              <span className={styles.navCount} aria-hidden="true">{books.length}</span>
+            </button>
+          </nav>
+          <section className={styles.sidebarFolders} aria-labelledby="folders-heading">
+            <div className={styles.sidebarSectionHead}>
+              <span id="folders-heading">Folders</span>
+              <button type="button" className={styles.newFolderButton} onClick={() => { setFolderName(""); setPanel("folder"); }}><ReaderIcon name="plus" /> New folder</button>
+            </div>
+            <nav className={styles.folderList} aria-label="Folders">
+              {folderList.length ? folderList.map((folder) => (
+                <button
+                  type="button"
+                  key={folder.id}
+                  className={styles.folderNavItem}
+                  style={{ paddingLeft: `${9 + folderDepth(folder, folders) * 13}px` }}
+                  aria-current={activeFolderId === folder.id ? "true" : undefined}
+                  onClick={() => { setActiveFolderId(folder.id); setLibrarySearch(""); }}
+                >
+                  <ReaderIcon name="folder" />
+                  <span className={styles.folderName}>{folder.name}</span>
+                  <FileCount count={fileCounts.get(folder.id) ?? 0} />
+                </button>
+              )) : <p className={styles.folderEmpty}>No folders yet.</p>}
+            </nav>
+          </section>
+          <div className={styles.sidebarFooter}>
+            <div className={styles.sidebarAppearance}>
+              <span className={styles.appearanceLabel}>Appearance</span>
+              <ThemeSwitch theme={theme} onChange={changeTheme} />
             </div>
             <span className={styles.storageBadge}><span className={styles.localDot} />{enhanced ? `${ENHANCED_TIER_NAME} audio on` : "Listening for free"}</span>
+            <div className={styles.sidebarActions}>
+              {showUpgradePrompts && <button type="button" className={styles.librarySignIn} onClick={() => setUpgradeOpen(true)}>Get {ENHANCED_TIER_NAME}</button>}
+              {authReady && !session && <button type="button" className={styles.librarySignIn} onClick={() => void signIn()}>Sign in</button>}
+              {accountButton}
+            </div>
           </div>
+        </aside>
+
+        <section ref={libraryMainRef} className={styles.libraryMain}>
+          {christmasBanner}
+          {accountNotice}
+          <header className={styles.workspaceHeading}>
+            <div>
+              <h1>Your library</h1>
+              <p>{activeFolder ? folderPath(activeFolder, folders) : "Books, documents, feeds, and saved reading."}</p>
+            </div>
+          </header>
           {!activeFolderId && !search && continueBook && (
             <section className={styles.continueCard} aria-label="Continue reading">
               <BookCover book={continueBook} index={0} />
@@ -3302,30 +3426,16 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
                 <p>{continueBook.chapters[continueBook.blocks[continueBook.position.blockIndex]?.chapterIndex]?.title ?? "Your last position"} · {Math.round(readingProgress(continueBook) * 100)}% complete</p>
                 <span className={styles.bookProgress}><i style={{ width: `${readingProgress(continueBook) * 100}%` }} /></span>
               </div>
-              <button className={styles.primaryAction} onClick={() => openBook(continueBook)}>Continue reading <ReaderIcon name="arrow" /></button>
+              <button className={styles.continueAction} onClick={() => openBook(continueBook)}>Continue reading <ReaderIcon name="arrow" /></button>
             </section>
           )}
-          <div className={styles.importGrid} aria-label="Add to your library">
-            <button disabled={busy} onClick={() => fileInputRef.current?.click()}><span className={styles.importIcon}><ReaderIcon name="upload" /></span><span><strong>Upload File</strong><small>EPUB, PDF, DOCX & more</small></span><ReaderIcon name="plus" /></button>
-            <button disabled={busy} onClick={() => setScanOpen(true)}><span className={styles.importIcon}><ReaderIcon name="upload" /></span><span><strong>Scan Pages</strong><small>Photograph a physical document</small></span><ReaderIcon name="plus" /></button>
-            <button onClick={() => setPanel("url")}><span className={styles.importIcon}><ReaderIcon name="link" /></span><span><strong>Web Link</strong><small>Turn an article into audio</small></span><ReaderIcon name="plus" /></button>
-            <button onClick={() => setPanel("paste")}><span className={styles.importIcon}><ReaderIcon name="text" /></span><span><strong>Insert Text</strong><small>Notes, scripts, or a passage</small></span><ReaderIcon name="plus" /></button>
-            <button onClick={openGutenbergBrowser}><span className={styles.importIcon}><ReaderIcon name="book" /></span><span><strong>Free Books</strong><small>New Author Works + Public Domain Books</small></span><ReaderIcon name="arrow" /></button>
-            <button ref={subscriptionsTrigger} aria-haspopup="dialog" onClick={() => setPanel("subscriptions")}><span className={styles.importIcon}><ReaderIcon name="subscriptions" /></span><span><strong>Subscriptions</strong><small>Add and manage RSS feeds</small></span><ReaderIcon name="plus" /></button>
-            <button className={styles.freeBooksButton} onClick={openLmsDialog}><span className={styles.importIcon}><DriveLogo /></span><span><strong>Google Drive</strong><small>Choose files from Drive</small></span><ReaderIcon name="arrow" /><span className="always-free-badge">New</span></button>
-            <button className={styles.freeBooksButton} onClick={() => openCloudDialog("dropbox")}><span className={styles.importIcon}><DropboxLogo /></span><span><strong>Dropbox</strong><small>Choose files from Dropbox</small></span><ReaderIcon name="arrow" /></button>
-            <button className={styles.freeBooksButton} onClick={() => openCloudDialog("onedrive")}><span className={styles.importIcon}><OneDriveLogo /></span><span><strong>OneDrive</strong><small>Choose files from OneDrive</small></span><ReaderIcon name="arrow" /></button>
-          </div>
-          <p className={styles.rightsNotice}><strong>Before you add reading material:</strong> Use only content you have the rights to narrate, including your own work, public-domain material where you live, or content with permission or a suitable license. A free download or a purchased copy alone does not grant audio or sharing rights. <Link href="/terms">Read the content terms</Link>.</p>
-          <div className={styles.libraryToolbar}>
+          <div ref={libraryToolbarRef} className={styles.libraryToolbar}>
             <div className={styles.shelfHeading}>
               <div>
-                {activeFolder && <button className={styles.backFolder} onClick={() => { setActiveFolderId(parentFolder?.id ?? null); setLibrarySearch(""); }}><ReaderIcon name="back" />{parentFolder?.name ?? "Library"}</button>}
                 <h2>{search ? "Search results" : activeFolder?.name ?? "Saved reading"} <span>{visibleBooks.length}</span></h2>
               </div>
               <div className={styles.folderHeadingActions}>
-                {activeFolder && <button className={styles.deleteFolderButton} onClick={() => { setFolderDeleteError(""); setPanel("deleteFolder"); }}>Delete folder</button>}
-                <button className={styles.newFolderButton} onClick={() => { setFolderName(""); setPanel("folder"); }}><ReaderIcon name="folder" /> New folder</button>
+                {activeFolder && <button type="button" className={styles.deleteFolderButton} onClick={() => { setFolderDeleteError(""); setPanel("deleteFolder"); }}>Delete folder</button>}
               </div>
             </div>
             <div className={styles.filterRow}>
@@ -3333,18 +3443,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
               <label className={styles.sortLabel}>Sort by<select aria-label="Sort library" value={librarySort} onChange={(event) => setLibrarySort(event.target.value)}><option value="recent">Recently read</option><option value="added">Recently added</option><option value="title">Title A–Z</option></select></label>
             </div>
           </div>
-          {!search && childFolders.length > 0 && (
-            <div className={styles.folderGrid} aria-label="Folders">
-              {childFolders.map((folder) => (
-                <button key={folder.id} className={styles.folderCard} onClick={() => { setActiveFolderId(folder.id); setLibrarySearch(""); }}>
-                  <ReaderIcon name="folder" />
-                  <span><strong>{folder.name}</strong><FileCount count={fileCounts.get(folder.id) ?? 0} /></span>
-                  <ReaderIcon name="arrow" />
-                </button>
-              ))}
-            </div>
-          )}
-          {!libraryLoaded ? <p role="status" className={styles.emptyLibrary}>Loading your library…</p> : visibleBooks.length ? (
+          {!libraryLoaded ? <p role="status" className={styles.libraryLoading}>Loading your library…</p> : visibleBooks.length ? (
             <div ref={libraryGridRef} className={styles.libraryGrid} aria-label="Local library" style={{ minHeight: libraryGridHeight || undefined }}>
               {paginatedBooks.items.map((book, index) => {
                 const progress = readingProgress(book);
@@ -3354,7 +3453,11 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
                       <BookCover book={book} index={index} />
                       <span className={styles.bookInfo}>
                         <strong>{book.title}</strong>
-                        <span className={styles.bookReadingState}>{Math.round(progress * 100)}% complete · {libraryTimeRemaining(wordCount(book), progress, book.position.speed)}</span>
+                        {book.author && <span className={styles.bookAuthor}>{book.author}</span>}
+                        <span className={styles.bookReadingState}>
+                          <span className={styles.bookStatus}>{progress > 0 ? `${Math.round(progress * 100)}% complete` : "Ready to listen"}</span>
+                          <span>{libraryTimeRemaining(wordCount(book), progress, book.position.speed)}</span>
+                        </span>
                         <span className={styles.bookProgress}><i style={{ width: `${progress * 100}%` }} /></span>
                       </span>
                     </button>
@@ -3365,14 +3468,14 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
             </div>
           ) : search ? (
             <div className={styles.emptyLibrary}><ReaderIcon name="search" /><h2>No matching reading</h2><p>Try another title or author.</p><button onClick={() => setLibrarySearch("")}>Clear search</button></div>
-          ) : childFolders.length === 0 ? (
+          ) : (
             <div className={styles.emptyLibrary}>
               <div className={styles.emptyIllustration} aria-hidden="true"><ReaderIcon name="book" /><span><ReaderIcon name="headphones" /></span></div>
-              <h2>Add a book, article, or your own text</h2>
-              <button className={styles.primaryAction} disabled={busy} onClick={() => fileInputRef.current?.click()}><ReaderIcon name="upload" /> Add your first file</button>
+              <h2>{activeFolder ? "This folder is empty" : "Your listening feed starts here"}</h2>
+              <p>{activeFolder ? "Use Add content to bring a book, article, or file into this folder." : "Use Add content to bring in your first book, article, or feed."}</p>
               <small>EPUB · PDF · TXT · DOCX · HTML · Markdown</small>
             </div>
-          ) : null}
+          )}
           {libraryLoaded && paginatedBooks.pageCount > 1 && (
             <nav className={styles.libraryPagination} aria-label="Document pages">
               <button type="button" aria-label="Previous page" disabled={paginatedBooks.page === 1} onClick={() => changeLibraryPage(paginatedBooks.page - 1)}><ReaderIcon name="back" /></button>
@@ -3382,6 +3485,28 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
           )}
           {(busy || message) && <div className={styles.libraryFootnote} role="status">{busy && <span className={styles.addSpinner} />} {message}</div>}
         </section>
+
+        <aside className={styles.sourcesPane} aria-label="Sources">
+          <div className={styles.sourcesHead}>
+            <h2>Sources</h2>
+            <p>Add from your files, the web, or connected drives.</p>
+          </div>
+          <div className={styles.sourcesList} aria-label="Add to your library">
+            <button type="button" className={styles.sourceRow} disabled={busy} onClick={() => fileInputRef.current?.click()}><span className={styles.importIcon}><ReaderIcon name="upload" /></span><span><strong>Upload File</strong><small>EPUB, PDF, DOCX &amp; more</small></span><ReaderIcon name="plus" /></button>
+            <button type="button" className={styles.sourceRow} onClick={() => setScanOpen(true)}><span className={styles.importIcon}><ReaderIcon name="upload" /></span><span><strong>Scan Pages</strong><small>Photograph a physical document</small></span><ReaderIcon name="plus" /></button>
+            <button type="button" className={styles.sourceRow} onClick={() => setPanel("url")}><span className={styles.importIcon}><ReaderIcon name="link" /></span><span><strong>Web Link</strong><small>Turn an article into audio</small></span><ReaderIcon name="plus" /></button>
+            <button type="button" className={styles.sourceRow} onClick={() => setPanel("paste")}><span className={styles.importIcon}><ReaderIcon name="text" /></span><span><strong>Insert Text</strong><small>Notes, scripts, or a passage</small></span><ReaderIcon name="plus" /></button>
+            <button type="button" className={`${styles.sourceRow} ${styles.freeBooksButton}`} onClick={openGutenbergBrowser}><span className={styles.importIcon}><ReaderIcon name="book" /></span><span><strong>Free Books</strong><small>New Author Works + Public Domain Books</small></span><ReaderIcon name="arrow" /><span className="always-free-badge">New</span></button>
+            <button type="button" ref={subscriptionsTrigger} className={styles.sourceRow} aria-haspopup="dialog" onClick={() => setPanel("subscriptions")}><span className={styles.importIcon}><ReaderIcon name="subscriptions" /></span><span><strong>Subscriptions</strong><small>Add and manage RSS feeds</small></span><ReaderIcon name="plus" /></button>
+            <button type="button" className={styles.sourceRow} onClick={openLmsDialog}><span className={styles.importIcon}><DriveLogo /></span><span><strong>Google Drive</strong><small>Choose files from Drive</small></span><ReaderIcon name="arrow" /></button>
+            <button type="button" className={styles.sourceRow} onClick={() => openCloudDialog("dropbox")}><span className={styles.importIcon}><DropboxLogo /></span><span><strong>Dropbox</strong><small>Choose files from Dropbox</small></span><ReaderIcon name="arrow" /></button>
+            <button type="button" className={styles.sourceRow} onClick={() => openCloudDialog("onedrive")}><span className={styles.importIcon}><OneDriveLogo /></span><span><strong>OneDrive</strong><small>Choose files from OneDrive</small></span><ReaderIcon name="arrow" /></button>
+          </div>
+          <details className={styles.rightsDetails}>
+            <summary>Content rights</summary>
+            <p>Before you add reading material: Use only content you have the rights to narrate, including your own work, public-domain material where you live, or content with permission or a suitable license. A free download or a purchased copy alone does not grant audio or sharing rights. <Link href="/terms">Read the content terms</Link>.</p>
+          </details>
+        </aside>
       </div>
       {panel === "subscriptions" && <SubscriptionsDialog key={session?.user.id ?? "guest"} token={session?.access_token}
         onOpen={openSubscription} onClose={() => setPanel(null)} initialUrl={guestFeed}

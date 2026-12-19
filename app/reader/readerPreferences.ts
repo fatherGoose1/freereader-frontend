@@ -22,13 +22,14 @@ export type ReaderPreferences = {
   lineSpacing: number | null;
   wordSpacing: number;
   readingBackground: ReadingBackground;
+  readingBackgroundExplicit?: boolean;
   pronunciations?: Pronunciation[];
 };
 
 export const DEFAULT_READER_PREFERENCES: ReaderPreferences = {
   version: 1, updatedAt: "", defaultVoices: {}, speakingSpeed: 1,
   highlightSpokenWords: true, openDyslexic: false, textSize: 20, defaultView: "native",
-  lineSpacing: null, wordSpacing: 0, readingBackground: "white",
+  lineSpacing: null, wordSpacing: 0, readingBackground: "white", readingBackgroundExplicit: false,
 };
 
 export function parseReaderPreferences(value: unknown): ReaderPreferences | null {
@@ -70,6 +71,9 @@ export function parseReaderPreferences(value: unknown): ReaderPreferences | null
       ? Math.round(Math.max(0, Math.min(0.3, record.wordSpacing)) * 100) / 100 : 0,
     readingBackground: typeof record.readingBackground === "string" && Object.hasOwn(READING_BACKGROUNDS, record.readingBackground)
       ? record.readingBackground as ReadingBackground : "white",
+    readingBackgroundExplicit: typeof record.readingBackgroundExplicit === "boolean"
+      ? record.readingBackgroundExplicit
+      : typeof record.readingBackground === "string" && record.readingBackground !== "white",
   };
 }
 

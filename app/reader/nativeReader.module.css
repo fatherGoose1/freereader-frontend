@@ -42,3 +42,17 @@
   :global([data-mobile-reader]) .navigation button { position: static; width: 100%; min-height: 32px; padding: 4px; font-size: 10px; transform: none; }
   :global([data-mobile-reader]) .navigation span { position: static; max-width: none; padding: 2px; font-size: 9px; white-space: normal; transform: none; }
 }
+
+/* Dark native document chrome */
+:global(main[data-theme="dark"]) .loading,
+:global(main[data-theme="dark"]) .notice { color: #9fb0d0; }
+:global(main[data-theme="dark"]) .navigation { border-top-color: rgba(163, 188, 255, .14); }
+:global(main[data-theme="dark"]) .navigation button { color: #cfe0ff; background: rgba(255, 255, 255, .06); border-color: rgba(163, 188, 255, .16); }
+:global(main[data-theme="dark"]) .navigation span { color: #9fb0d0; }
+:global(main[data-theme="dark"]) .pdfViewport { background: #0b142b; }
+:global(main[data-theme="dark"]) .pdfPage { box-shadow: 0 4px 24px rgba(0, 0, 0, .45); }
+:global(main[data-theme="dark"]) .pdfNavigation button { color: #d6e3fb; background: rgba(15, 24, 50, .92); border-color: rgba(163, 188, 255, .16); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); }
+:global(main[data-theme="dark"]) .pdfNavigation span { color: #c7d7f2; background: rgba(15, 24, 50, .92); }
+@media (max-width: 800px) {
+  :global(main[data-theme="dark"][data-mobile-reader]) .navigation { background: rgba(11, 20, 43, .96); border-color: rgba(163, 188, 255, .16); }
+}

@@ -644,7 +644,7 @@ test("e-reader word highlighting never changes line wrapping", async ({ page }, 
     audio.currentTime = 8 + (index - 1) * 12 / Math.max(1, count - 1) + .02;
   }, { index: perhaps, count: words.length });
   await expect.poll(() => eReaderSpokenWord(page)).toBe("Perhaps");
-  expect(await passage.evaluate((element) => getComputedStyle(element, "::highlight(freereader-spoken-word)").backgroundColor)).toBe("rgb(170, 186, 255)");
+  expect(await passage.evaluate((element) => getComputedStyle(element, "::highlight(freereader-spoken-word)").backgroundColor)).toBe("rgb(77, 102, 135)");
   const painted = await page.evaluate(() => (Array.from(CSS.highlights.get("freereader-spoken-word") ?? [])[0] as Range).getBoundingClientRect().toJSON());
   const textRect = await passage.evaluate((element) => {
     const start = element.firstChild!.textContent!.indexOf("Perhaps");

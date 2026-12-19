@@ -128,3 +128,42 @@
   .results { max-height: none; overflow: visible; }
   .line { gap: 8px; }
 }
+
+/* Dark theme overrides (scoped) */
+/* Dark dialog styling matching the library workspace. */
+main[data-theme="dark"] .backdrop .hub { --muted: #9fb0d0; color: #eef4ff; }
+main[data-theme="dark"] .hub .header h2 { color: #f5f8ff; }
+main[data-theme="dark"] .icon { color: #a9c4ff; background: rgba(108, 142, 255, .16); }
+main[data-theme="dark"] .close { color: #a9bbdb; }
+main[data-theme="dark"] .hub form label { color: #b9c8e6; }
+main[data-theme="dark"] .add input, main[data-theme="dark"] .filters select, main[data-theme="dark"] .edit input {
+  background: rgba(5, 10, 24, .55);
+  color: #f2f7ff;
+  border-color: rgba(163, 188, 255, .18);
+}
+main[data-theme="dark"] .add input::placeholder { color: #7d90b7; }
+main[data-theme="dark"] .preview:not(:empty) { color: #b8cdff; background: rgba(108, 142, 255, .14); }
+main[data-theme="dark"] .examples span + span { color: #c9d9f5; background: rgba(255, 255, 255, .06); }
+main[data-theme="dark"] .hub :is(.error, .note), main[data-theme="dark"] .notice { color: #b8cdff; background: rgba(108, 142, 255, .14); }
+main[data-theme="dark"] .hub .error, main[data-theme="dark"] .notice { color: #ffb1b8; background: rgba(255, 100, 112, .12); }
+main[data-theme="dark"] .hub :is(.filters, .row, .line, .notice, .error) button:not(.title) {
+  color: #cfe0ff;
+  background: rgba(255, 255, 255, .06);
+  border-color: rgba(163, 188, 255, .16);
+}
+main[data-theme="dark"] .hub .row .edit .primary { color: #fff; background: linear-gradient(135deg, #7092ff, #4167ea); }
+main[data-theme="dark"] .hub .row .edit .danger { color: #ff9aa3; }
+main[data-theme="dark"] .tabs { border-bottom-color: rgba(163, 188, 255, .14); }
+main[data-theme="dark"] .tabs button { color: #9fb0d0; }
+main[data-theme="dark"] .tabs button[aria-pressed=true] { color: #a9c4ff; }
+main[data-theme="dark"] .tabs span { color: #c7d7f2; background: rgba(255, 255, 255, .08); }
+main[data-theme="dark"] .results { border-top-color: rgba(163, 188, 255, .14); }
+main[data-theme="dark"] .story + .story, main[data-theme="dark"] .row + .row { border-top-color: rgba(163, 188, 255, .12); }
+main[data-theme="dark"] .hub .title { color: #f2f7ff; }
+main[data-theme="dark"] .story[data-unread=false] .title { color: #9fb0d0; }
+main[data-theme="dark"] .hub small { color: #93a5c8; }
+main[data-theme="dark"] .byline, main[data-theme="dark"] .hub a { color: #a9c4ff; }
+main[data-theme="dark"] .hub button:not(:disabled):not(.primary):hover { color: #fff; background-color: rgba(255, 255, 255, .08); }
+main[data-theme="dark"] .hub .line button:first-child { color: #a9c4ff; }
+main[data-theme="dark"] .footer { border-top-color: rgba(163, 188, 255, .14); color: #9fb0d0; }
+main[data-theme="dark"] .backdrop .hub .footer { background: rgba(5, 10, 24, .32); }

@@ -13,3 +13,32 @@
 .qr{width:min(250px,100%);margin:20px auto;background:white;padding:12px;border-radius:8px}.qr svg{display:block;width:100%;height:auto}
 .mobilePage{min-height:100dvh;background:#edf3f8;color:#172335;display:grid;place-items:center;padding:20px}.mobileCard{width:min(520px,100%);background:white;padding:28px;border-radius:18px;line-height:1.6}.mobileCard h1{font-size:26px}.mobileCard button{font:inherit;padding:10px 16px;border:1px solid #b9c8d5;border-radius:8px;cursor:pointer}
 @media(max-width:600px){.backdrop{padding:8px}.dialog{padding:18px;max-height:96dvh}.dialog footer{align-items:flex-start}.dialog header{align-items:flex-start}.dialog button{min-height:44px}.title input{min-width:0;width:100%}.actions button{flex:1 1 auto}.mobilePage{padding:12px}}
+
+/* Dark theme overrides (scoped) */
+/* Dark scanner dialog matching the library workspace. */
+main[data-theme="dark"] .backdrop { background: rgba(3, 7, 18, .74); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+main[data-theme="dark"] .dialog {
+  color: #eef4ff;
+  background:
+    radial-gradient(120% 80% at 100% 0%, rgba(93, 126, 255, .18), transparent 48%),
+    linear-gradient(160deg, #111c3d 0%, #0a1329 58%, #080f22 100%);
+  border: 1px solid rgba(164, 190, 255, .18);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .08);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(140, 165, 220, .28) transparent;
+}
+main[data-theme="dark"] .dialog header p { color: #9fb0d0; }
+main[data-theme="dark"] .dialog button { color: #d6e3fb; background: rgba(255, 255, 255, .06); border-color: rgba(163, 188, 255, .16); }
+main[data-theme="dark"] .dialog button:hover:not(:disabled) { background: rgba(255, 255, 255, .11); }
+main[data-theme="dark"] .dialog footer { border-top-color: rgba(163, 188, 255, .14); }
+main[data-theme="dark"] .dialog footer button, main[data-theme="dark"] .review button:first-child {
+  color: #fff;
+  background: linear-gradient(135deg, #7092ff, #4167ea);
+  border-color: rgba(199, 215, 255, .35);
+}
+main[data-theme="dark"] .title { color: #b6c6e5; }
+main[data-theme="dark"] .title input { color: #f2f7ff; background: rgba(5, 10, 24, .55); border-color: rgba(163, 188, 255, .18); }
+main[data-theme="dark"] .title input::placeholder { color: #7d90b7; }
+main[data-theme="dark"] .phoneOption { background: rgba(108, 142, 255, .12); border-color: rgba(163, 188, 255, .18); }
+main[data-theme="dark"] .error { color: #ff9aa3; }
+main[data-theme="dark"] .dialog footer { background: transparent; }

@@ -712,7 +712,8 @@ test("a Gold subscriber manages billing from the account circle in the library a
 });
 
 test("library entry points, search, sorting, and folders are usable", async ({ page }, testInfo) => {
-  await expect(page.getByRole("button", { name: "Add your first file" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your listening feed starts here" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add content", exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("empty-library.png"), fullPage: true });
   await upload(page, "Zebra Notes");
   await upload(page, "An Afternoon Read");
@@ -734,7 +735,7 @@ test("library entry points, search, sorting, and folders are usable", async ({ p
   await page.getByLabel("Search library").fill("");
   await page.getByRole("button", { name: /Weekend reads/ }).click();
   await expect(page.getByRole("button", { name: /^html Zebra Notes/ })).toBeVisible();
-  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page.getByRole("button", { name: "All reading", exact: true }).click();
   await page.screenshot({ path: testInfo.outputPath("populated-library.png"), fullPage: true });
   await expect(page.locator("body")).toHaveJSProperty("scrollWidth", await page.evaluate(() => window.innerWidth));
 });
@@ -1012,8 +1013,8 @@ test("spoken-word highlighting does not reflow lines", async ({ page }) => {
   const passage = page.locator('article p[aria-current="true"]');
   const highlighted = () => page.evaluate(() => Array.from(CSS.highlights.get("freereader-spoken-word") ?? [], (range) => range.toString())[0]);
   await expect.poll(highlighted).toBeTruthy();
-  await expect(passage).toHaveCSS("background-color", "rgb(237, 242, 255)");
-  expect(await passage.evaluate((element) => getComputedStyle(element, "::highlight(freereader-spoken-word)").backgroundColor)).toBe("rgb(170, 186, 255)");
+  await expect(passage).toHaveCSS("background-color", "rgb(51, 71, 96)");
+  expect(await passage.evaluate((element) => getComputedStyle(element, "::highlight(freereader-spoken-word)").backgroundColor)).toBe("rgb(77, 102, 135)");
   const geometry = () => passage.evaluate((element) => {
     const range = document.createRange();
     range.setStart(element.firstChild!, 30);
