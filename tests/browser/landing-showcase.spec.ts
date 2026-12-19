@@ -5,7 +5,8 @@ test("landing page shows the hub hero, sources, social proof, demo, and final ca
 
   const feedback = page.getByRole("region", { name: "What Our Readers Say" });
   await expect(feedback.locator(".feedback-card")).toHaveCount(14);
-  await feedback.locator(".feedback-card").first().focus();
+  // Keep the viewport still while measuring the hero below.
+  await feedback.locator(".feedback-card").first().evaluate((card) => card.focus({ preventScroll: true }));
   await expect.poll(() => feedback.locator(".feedback-track").evaluate((element) => getComputedStyle(element).animationPlayState)).toBe("paused");
 
   const hero = page.locator("main > section").first();

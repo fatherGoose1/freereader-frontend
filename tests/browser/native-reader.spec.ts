@@ -89,7 +89,7 @@ async function eReaderSpokenWord(page: Page) {
   return page.evaluate(() => Array.from(CSS.highlights.get("freereader-spoken-word") ?? [], (range) => range.toString())[0] ?? "");
 }
 
-test("Drive picker keeps actions onscreen, confirms durable imports, and opens original PDFs and EPUBs", async ({ page }) => {
+async function mockReaderSession(page: Page, plan: "free" | "gold_yearly" = "free") {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   test.skip(!url, "Requires a configured Supabase browser client");
   const user = { id: "77777777-7777-4777-8777-777777777777", email: "reader@example.org", aud: "authenticated",
@@ -101,8 +101,14 @@ test("Drive picker keeps actions onscreen, confirms durable imports, and opens o
     localStorage.setItem(`freereader-first-login-gold:${session.user.id}`, "shown");
   }, { key: `sb-${new URL(url!).hostname.split(".")[0]}-auth-token`, session });
   await page.route("**/auth/v1/user", (route) => route.fulfill({ json: user }));
-  await page.route("**/api/reader-usage**", (route) => route.fulfill({ json: { plan: "free" } }));
+  await page.route("**/api/reader-usage**", (route) => route.fulfill({ json: { plan } }));
+  await page.route("**/api/v1/freereader/sync/**", (route) => route.fulfill({ status: 503, json: { error: "test_sync_disabled" } }));
   await page.route("**/api/v1/freereader/usage/**", (route) => route.fulfill({ json: {} }));
+  return user;
+}
+
+test("Drive picker keeps actions onscreen, confirms durable imports, and opens original PDFs and EPUBs", async ({ page }) => {
+  const user = await mockReaderSession(page);
   const connection = { provider: "google_drive", connected: true, status: "connected", accountLabel: user.email };
   const items = [
     { id: "folder", name: `Folder ${"long".repeat(48)}`, kind: "folder", fileCount: 23 },
@@ -252,7 +258,7 @@ test("Original PDF keeps its page artwork while E-reader uses the chosen tint", 
 });
 
 test("PDF reading controls do not cover either view on desktop", async ({ page }) => {
-  test.skip((await page.evaluate(() => innerWidth)) <= 800, "Desktop PDF controls");
+  await page.setViewportSize({ width: 1280, height: 800 });
   await setup(page);
   await page.locator('input[type="file"]').first().setInputFiles({ name: "Original PDF.pdf", mimeType: "application/pdf", buffer: pdf() });
   const toolbar = page.locator('article [id="reader-reading-tools"]');
@@ -609,6 +615,8 @@ test("non-English Kokoro keeps passage-only highlighting", async ({ page }) => {
 
 test("e-reader word highlighting never changes line wrapping", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium", "Reproduces a Chromium wrap change at a fixed paragraph width");
+  // The free English voice does not request Kokoro word timings.
+  await mockReaderSession(page, "gold_yearly");
   await setup(page);
   const text = "Office files often include fields, difficult ligatures, apostrophes, and punctuation.—Perhaps that changes where words land. ".repeat(3);
   await page.locator("button:visible").filter({ hasText: "Insert Text" }).click();

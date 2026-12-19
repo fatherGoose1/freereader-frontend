@@ -1,5 +1,6 @@
 import Link from "next/link";
 import BrandMark from "../components/BrandMark";
+import { ThemeToggle } from "../components/Appearance";
 import ChristmasStrip from "../components/ChristmasStrip";
 
 export default function MarketingLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -19,7 +20,8 @@ export default function MarketingLayout({ children }: Readonly<{ children: React
             <Link href="/support">Support</Link>
           </div>
           <div className="header-actions">
-            <Link className="author-cta school-cta" href="/school">FreeReader for Schools</Link>
+            <ThemeToggle className="home-appearance" />
+            <Link className="author-cta school-cta" href="/school"><span>FreeReader </span>for Schools</Link>
           </div>
         </nav>
       </header>

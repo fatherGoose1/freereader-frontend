@@ -16,16 +16,13 @@ export type SourceMeta = {
   color: string;
 };
 
-// Source nodes sit around a centered ellipse. Values are percentages of the
-// stage width/height and are shared between the HTML labels and canvas field.
-export const NODE_ELLIPSE = { rx: 38, ry: 36 } as const;
-
-export function nodePercentPosition(index: number) {
-  const angle = ((-90 + index * 36) * Math.PI) / 180;
-  return {
-    x: 50 + NODE_ELLIPSE.rx * Math.cos(angle),
-    y: 50 + NODE_ELLIPSE.ry * Math.sin(angle),
-  };
+// Two mirrored arcs, in stage percentages. On phones leave room below each
+// source for its label. Canvas and HTML use the same coordinates.
+export function nodePercentPosition(index: number, compact = false) {
+  const row = index % 5;
+  const x = (compact ? [31, 14, 9, 14, 31] : [29, 16, 10, 16, 29])[row];
+  const y = (compact ? [8, 25, 47, 69, 86] : [10, 28, 50, 72, 90])[row];
+  return { x: index < 5 ? x : 100 - x, y };
 }
 
 export const SOURCES: SourceMeta[] = [

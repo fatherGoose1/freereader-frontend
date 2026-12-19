@@ -49,6 +49,13 @@ test("landing hero presents the reading hub, flowing light field, and primary ac
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width + 0.5);
     }
+    const sourcesFit = await visual.evaluate((stage) => {
+      const boxes = Array.from(stage.querySelectorAll("span"), (node) => node.getBoundingClientRect());
+      return boxes.every((box, index) => box.left >= 0 && box.right <= innerWidth &&
+        boxes.slice(index + 1).every((other) => box.right <= other.left || box.left >= other.right ||
+          box.bottom <= other.top || box.top >= other.bottom));
+    });
+    expect(sourcesFit).toBe(true);
   }
 
   await expectNoOverflow();
@@ -63,6 +70,8 @@ test("landing hero presents the reading hub, flowing light field, and primary ac
   await expectNoOverflow();
   await expect.poll(() => canvas.evaluate((element: HTMLCanvasElement) => element.width)).toBeGreaterThan(50);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.setViewportSize({ width: 830, height: 640 });
+  await expectNoOverflow();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await expectNoOverflow();
 });
@@ -80,4 +89,35 @@ test("reduced motion renders a calm static waveform", async ({ page }) => {
   await page.waitForTimeout(300);
   const secondFrame = await canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL());
   expect(secondFrame).toBe(firstFrame);
+});
+
+test("the hero, library and reading view share a saved appearance", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const hero = page.locator("main > section").first();
+  const palette = () => hero.evaluate((element) => getComputedStyle(element).color);
+  const night = await palette();
+  await page.getByRole("button", { name: "Switch to light mode" }).click();
+  await expect.poll(palette).not.toBe(night);
+  await hero.getByRole("link", { name: "Open FreeReader" }).click();
+  const library = page.getByRole("main");
+  await expect(library).toHaveAttribute("data-theme", "light");
+  await expect(page.getByRole("button", { name: "Light", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(library).toHaveAttribute("data-theme", "light");
+  await page.getByRole("button", { name: "Add your first read" }).click();
+  const add = page.getByRole("dialog", { name: "Add reading" });
+  const chooser = page.waitForEvent("filechooser");
+  await add.getByRole("button", { name: /^Upload File/ }).click();
+  await (await chooser).setFiles({ name: "Light.txt", mimeType: "text/plain", buffer: Buffer.from("It was a fine morning to read a new book.") });
+  const paper = page.locator('[class*="eReaderViewport"]');
+  await expect(paper).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  await expect(paper).toHaveCSS("background-color", "rgb(29, 36, 48)");
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page.setViewportSize({ width: 320, height: 740 });
+  await expect(page.getByRole("button", { name: "Dark", exact: true })).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.getByRole("link", { name: "FreeReader home" }).click();
+  await expect.poll(palette).toBe(night);
 });

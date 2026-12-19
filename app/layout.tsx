@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import SupportWidget from "./components/SupportWidget";
 import GoldAuthReturn from "./components/GoldAuthReturn";
 import PasswordRecovery from "./components/PasswordRecovery";
+import "@fontsource-variable/dm-sans/wght.css";
+import "@fontsource-variable/newsreader/standard-italic.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -20,7 +22,10 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: `try{if(localStorage.getItem("freereader-app-theme")==="light")document.documentElement.dataset.appearance="light"}catch{}` }} />
+      </head>
       <body><PasswordRecovery>{children}<SupportWidget /><GoldAuthReturn /></PasswordRecovery></body>
     </html>
   );

@@ -996,6 +996,8 @@ test("spoken-word highlighting continues while manual scrolling disables word fo
 });
 
 test("spoken-word highlighting does not reflow lines", async ({ page }) => {
+  await page.route("**/api/v1/freereader/sync/**", (route) => route.fulfill({ status: 503, json: { error: "test_sync_disabled" } }));
+  await signInGoldReader(page);
   await page.route("**/api/tts", async (route) => {
     const { texts } = route.request().postDataJSON() as { texts: string[] };
     const archive = new JSZip();
@@ -1238,6 +1240,10 @@ test("full screen fills the window with the chosen reading background and keeps 
   await page.getByRole("button", { name: "Font", exact: true }).click();
   await page.getByRole("dialog", { name: "Font settings" }).getByRole("button", { name: "Soft Yellow" }).click();
   await page.getByRole("dialog", { name: "Font settings" }).getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Switch to light mode" }).click();
+  await expect(page.locator('[class*="eReaderViewport"]')).toHaveCSS("background-color", "rgb(255, 248, 206)");
+  await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  await expect(page.locator('[class*="eReaderViewport"]')).toHaveCSS("background-color", "rgb(255, 248, 206)");
   await page.getByRole("button", { name: "Full screen" }).click();
   const reader = page.locator("main[data-mobile-reader]");
   await expect(page.getByRole("button", { name: "Exit full screen" })).toBeVisible();
@@ -1415,6 +1421,7 @@ test("add-content dialog supports keyboard navigation and the file picker", asyn
   const add = page.getByRole("button", { name: "Add content", exact: true });
   await add.click();
   const dialog = page.getByRole("dialog", { name: "Add reading" });
+  await expect(page.getByRole("button", { name: "Contact support", exact: true })).toBeHidden();
   await expect(dialog.getByRole("button", { name: /^Upload File/ })).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();

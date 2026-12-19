@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import dynamic from "next/dynamic";
+import { MoonIcon, SunIcon, ThemeToggle, useAppearance, type AppTheme } from "../components/Appearance";
+import ListeningBook from "./ListeningBook";
 import { browseGutenberg, downloadGutenbergBook, gutenbergDetails, gutenbergLanguageName, type GutenbergDetails } from "./gutenberg";
 import { isPausedArchiveUrl } from "./pausedSources";
 import { chunkText, parseFile, parsePastedText, parseSubscriptionText, parseWebLink, urlFileTypeHint } from "./importers";
@@ -246,7 +248,7 @@ function formatBytes(bytes: number): string {
   return `${(bytes / 1_000_000).toFixed(bytes < 10_000_000 ? 1 : 0)} MB`;
 }
 
-function BookCover({ book, index }: { book: LibraryBook; index: number }) {
+function BookCover({ book }: { book: LibraryBook }) {
   const [source, setSource] = useState<string>();
   useEffect(() => {
     if (!book.cover) {
@@ -257,9 +259,24 @@ function BookCover({ book, index }: { book: LibraryBook; index: number }) {
     setSource(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
   }, [book.cover]);
-  return source
-    ? <img className={styles.coverImage} src={source} alt="" />
-    : <span className={`${styles.cover} ${styles[`cover${index % 4}`]}`}><small>{book.format}</small></span>;
+  if (source) return <img className={styles.coverImage} src={source} alt="" />;
+  // Keep the jacket the same when the book moves between shelves and the reader.
+  let seed = 0;
+  for (const char of book.id) seed = (seed * 31 + char.charCodeAt(0)) >>> 0;
+  return (
+    <span className={styles.cover} data-jacket={seed % 6}>
+      <svg aria-hidden="true" viewBox="0 0 60 84" preserveAspectRatio="none">
+        <g transform={seed % 2 ? "translate(60 0) scale(-1 1)" : undefined}>
+          <circle cx="40" cy="36" r="11" fill="#ffefbf" />
+          <path fill="#fff" opacity=".38" d="M0 30Q17 55 60 38V84H0Z" />
+          <path fill="currentColor" opacity=".66" d="M0 62C21 59 35 35 60 42V84H0Z" />
+          <path fill="currentColor" d="M0 49Q32 51 60 72V84H0Z" />
+          <path fill="none" stroke="#fff" opacity=".35" d="M0 54Q31 56 60 77M0 59Q31 61 60 82" />
+        </g>
+      </svg>
+      <small>{book.format}</small>
+    </span>
+  );
 }
 
 function GutenbergCover({ book, preview = false }: { book: GutenbergBook; preview?: boolean }) {
@@ -279,6 +296,11 @@ function readingProgress(book: LibraryBook, fractionWithinBlock = 0, passages: P
     return sum;
   }, 0);
   return Math.min(1, completed / total);
+}
+
+function progressPercent(progress: number) {
+  const percent = Math.round(progress * 100);
+  return progress > 0 && percent === 0 ? "<1%" : `${percent}%`;
 }
 
 function makeBook(
@@ -339,26 +361,6 @@ function folderDepth(folder: LibraryFolder, folders: LibraryFolder[]): number {
     parentId = parent.parentId;
   }
   return depth;
-}
-
-type AppTheme = "light" | "dark";
-const THEME_STORAGE_KEY = "freereader-app-theme";
-
-function SunIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="4" />
-      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-    </svg>
-  );
-}
-
-function MoonIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M20.2 14.1A8.4 8.4 0 0 1 9.9 3.8 8.5 8.5 0 1 0 20.2 14.1Z" />
-    </svg>
-  );
 }
 
 function ThemeSwitch({ theme, onChange }: { theme: AppTheme; onChange: (theme: AppTheme) => void }) {
@@ -464,17 +466,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   const [attachingSource, setAttachingSource] = useState(false);
   const [sourceError, setSourceError] = useState("");
   const nativeFileInput = useRef<HTMLInputElement>(null);
-  const [theme, setTheme] = useState<AppTheme>("dark");
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(THEME_STORAGE_KEY);
-      if (saved === "light" || saved === "dark") setTheme(saved);
-    } catch { /* Storage can be unavailable in private contexts. */ }
-  }, []);
-  function changeTheme(next: AppTheme) {
-    setTheme(next);
-    try { localStorage.setItem(THEME_STORAGE_KEY, next); } catch { /* Theme still changes in memory. */ }
-  }
+  const [theme, changeTheme] = useAppearance();
   const [organizingBook, setOrganizingBook] = useState<LibraryBook | null>(null);
   const [coverBusy, setCoverBusy] = useState(false);
   const [coverError, setCoverError] = useState("");
@@ -3090,18 +3082,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
                 </select>
               </label>
             )}
-            {!managed && (
-              <button
-                type="button"
-                className={styles.readerThemeToggle}
-                onClick={() => changeTheme(theme === "dark" ? "light" : "dark")}
-                aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-                title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-              >
-                {theme === "dark" ? <SunIcon /> : <MoonIcon />}
-                <span>{theme === "dark" ? "Light mode" : "Dark mode"}</span>
-              </button>
-            )}
+            {!managed && <ThemeToggle className={styles.readerThemeToggle} />}
             {accountButton}
           </div>
         </div>
@@ -3109,8 +3090,8 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
         {accountNotice}
         <div className={`${styles.readerGrid} ${styles.nativeGrid}`} inert={settingsOpen}>
           <aside className={styles.chapterRail}>
-            <div className={styles.chapterBook}><BookCover book={selected} index={0} /><strong>{selected.title}</strong>{selected.author && <small>{selected.author}</small>}</div>
-            <span className={styles.kicker}>Contents</span>
+            <div className={styles.chapterBook}><BookCover book={selected} /><strong>{selected.title}</strong>{selected.author && <small>{selected.author}</small>}</div>
+            {selected.chapters.length > 0 && <span className={styles.kicker}>Contents</span>}
             {selected.chapters.map((item, index) => (
               <button
                 key={`${item.startBlockIndex}-${item.title}`}
@@ -3196,11 +3177,15 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
         <div className={styles.player} inert={settingsOpen}>
           <div className={styles.mobilePlayerBar}>
             <button type="button" className={styles.mobileQuickPlay} aria-label={playing ? "Pause" : "Listen"} onClick={togglePlayback}><ReaderIcon name={playing ? "pause" : "play"} /></button>
+            <div className={styles.nowReading}>
+              <strong>{selected.title}</strong>
+              <span>{progressPercent(bookProgress)} complete</span>
+            </div>
             <button type="button" className={styles.mobilePlayerToggle} aria-label={mobilePlayerExpanded ? "Collapse player controls" : "Expand player controls"} aria-expanded={mobilePlayerExpanded} aria-controls="reader-player-details" onClick={() => setMobilePlayerExpanded((expanded) => !expanded)}>Player <ReaderIcon name={mobilePlayerExpanded ? "chevronDown" : "chevronUp"} /></button>
           </div>
           <div id="reader-player-details" className={styles.playerDetails}>
-          <div className={styles.progressMeta}><span>{chapter?.title ?? selected.title}</span><strong>{Math.round(bookProgress * 100)}% of book</strong></div>
-          <input className={styles.progressSlider} type="range" min="0" max="1" step="0.001" value={bookProgress} onChange={(event) => seekOverall(Number(event.target.value))} aria-label="Book playback progress" />
+          <div className={styles.progressMeta}><span>{chapter?.title ?? selected.title}</span><strong>{progressPercent(bookProgress)} of book</strong></div>
+          <input className={styles.progressSlider} style={{ "--played": `${bookProgress * 100}%` } as CSSProperties} type="range" min="0" max="1" step="0.001" value={bookProgress} onChange={(event) => seekOverall(Number(event.target.value))} aria-label="Book playback progress" />
           <div className={styles.playerRow}>
             <div className={styles.transport}>
               <button className={styles.chapterSkip} onClick={() => moveChapter(-1)} disabled={!selected.chapters.some((item) => item.startBlockIndex < selected.position.blockIndex)} title="Previous chapter" aria-label="Previous chapter"><ReaderIcon name="previous" /></button>
@@ -3331,6 +3316,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   const continueBook = [...books]
     .filter((book) => book.position.blockIndex > 0 || book.position.offsetSeconds > 0)
     .sort((a, b) => (b.position.updatedAt ?? b.updatedAt).localeCompare(a.position.updatedAt ?? a.updatedAt))[0];
+  const continueProgress = continueBook && !activeFolderId && !search ? readingProgress(continueBook) : 0;
   const childFolders = folders.filter((folder) => folder.parentId === (activeFolderId ?? undefined));
   const fileCounts = folderFileCounts(books, folders);
   const folderList = orderedFolders(folders);
@@ -3419,12 +3405,12 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
           </header>
           {!activeFolderId && !search && continueBook && (
             <section className={styles.continueCard} aria-label="Continue reading">
-              <BookCover book={continueBook} index={0} />
+              <BookCover book={continueBook} />
               <div className={styles.continueInfo}>
-                <span className={styles.kicker}>Continue reading</span>
+                <span className={styles.kicker}><ReaderIcon name="headphones" /> In progress</span>
                 <h2>{continueBook.title}</h2>
-                <p>{continueBook.chapters[continueBook.blocks[continueBook.position.blockIndex]?.chapterIndex]?.title ?? "Your last position"} · {Math.round(readingProgress(continueBook) * 100)}% complete</p>
-                <span className={styles.bookProgress}><i style={{ width: `${readingProgress(continueBook) * 100}%` }} /></span>
+                <p>{continueBook.chapters[continueBook.blocks[continueBook.position.blockIndex]?.chapterIndex]?.title ?? "Your last position"} · {progressPercent(continueProgress)} complete</p>
+                <span className={styles.bookProgress}><i style={{ width: `${continueProgress * 100}%` }} /></span>
               </div>
               <button className={styles.continueAction} onClick={() => openBook(continueBook)}>Continue reading <ReaderIcon name="arrow" /></button>
             </section>
@@ -3440,22 +3426,29 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
             </div>
             <div className={styles.filterRow}>
               <label className={styles.librarySearch}><ReaderIcon name="search" /><input type="search" aria-label="Search library" placeholder={activeFolder ? "Search this folder…" : "Search titles or authors…"} value={librarySearch} onChange={(event) => setLibrarySearch(event.target.value)} /></label>
-              <label className={styles.sortLabel}>Sort by<select aria-label="Sort library" value={librarySort} onChange={(event) => setLibrarySort(event.target.value)}><option value="recent">Recently read</option><option value="added">Recently added</option><option value="title">Title A–Z</option></select></label>
+              <label className={styles.sortLabel}>
+                <span>Sort by</span><ReaderIcon name="sort" />
+                <select aria-label="Sort library" value={librarySort} onChange={(event) => setLibrarySort(event.target.value)}>
+                  <option value="recent">Recently read</option>
+                  <option value="added">Recently added</option>
+                  <option value="title">Title A–Z</option>
+                </select>
+              </label>
             </div>
           </div>
           {!libraryLoaded ? <p role="status" className={styles.libraryLoading}>Loading your library…</p> : visibleBooks.length ? (
             <div ref={libraryGridRef} className={styles.libraryGrid} aria-label="Local library" style={{ minHeight: libraryGridHeight || undefined }}>
-              {paginatedBooks.items.map((book, index) => {
+              {paginatedBooks.items.map((book) => {
                 const progress = readingProgress(book);
                 return (
                   <article key={book.id} className={styles.bookCard}>
                     <button className={styles.bookOpen} onClick={() => openBook(book)}>
-                      <BookCover book={book} index={index} />
+                      <BookCover book={book} />
                       <span className={styles.bookInfo}>
                         <strong>{book.title}</strong>
                         {book.author && <span className={styles.bookAuthor}>{book.author}</span>}
                         <span className={styles.bookReadingState}>
-                          <span className={styles.bookStatus}>{progress > 0 ? `${Math.round(progress * 100)}% complete` : "Ready to listen"}</span>
+                          <span className={styles.bookStatus}>{progress > 0 ? `${progressPercent(progress)} complete` : "Ready to listen"}</span>
                           <span>{libraryTimeRemaining(wordCount(book), progress, book.position.speed)}</span>
                         </span>
                         <span className={styles.bookProgress}><i style={{ width: `${progress * 100}%` }} /></span>
@@ -3470,9 +3463,10 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
             <div className={styles.emptyLibrary}><ReaderIcon name="search" /><h2>No matching reading</h2><p>Try another title or author.</p><button onClick={() => setLibrarySearch("")}>Clear search</button></div>
           ) : (
             <div className={styles.emptyLibrary}>
-              <div className={styles.emptyIllustration} aria-hidden="true"><ReaderIcon name="book" /><span><ReaderIcon name="headphones" /></span></div>
+              <ListeningBook />
               <h2>{activeFolder ? "This folder is empty" : "Your listening feed starts here"}</h2>
-              <p>{activeFolder ? "Use Add content to bring a book, article, or file into this folder." : "Use Add content to bring in your first book, article, or feed."}</p>
+              <p>{activeFolder ? "Add a book, article, or file to this folder." : "Bring in your first book, article, or feed."}</p>
+              <button type="button" className={styles.startLibrary} onClick={() => setPanel("add")}><ReaderIcon name="plus" />{activeFolder ? "Add to folder" : "Add your first read"}</button>
               <small>EPUB · PDF · TXT · DOCX · HTML · Markdown</small>
             </div>
           )}
@@ -3493,7 +3487,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
           </div>
           <div className={styles.sourcesList} aria-label="Add to your library">
             <button type="button" className={styles.sourceRow} disabled={busy} onClick={() => fileInputRef.current?.click()}><span className={styles.importIcon}><ReaderIcon name="upload" /></span><span><strong>Upload File</strong><small>EPUB, PDF, DOCX &amp; more</small></span><ReaderIcon name="plus" /></button>
-            <button type="button" className={styles.sourceRow} onClick={() => setScanOpen(true)}><span className={styles.importIcon}><ReaderIcon name="upload" /></span><span><strong>Scan Pages</strong><small>Photograph a physical document</small></span><ReaderIcon name="plus" /></button>
+            <button type="button" className={styles.sourceRow} onClick={() => setScanOpen(true)}><span className={styles.importIcon}><ReaderIcon name="scan" /></span><span><strong>Scan Pages</strong><small>Capture printed pages</small></span><ReaderIcon name="plus" /></button>
             <button type="button" className={styles.sourceRow} onClick={() => setPanel("url")}><span className={styles.importIcon}><ReaderIcon name="link" /></span><span><strong>Web Link</strong><small>Turn an article into audio</small></span><ReaderIcon name="plus" /></button>
             <button type="button" className={styles.sourceRow} onClick={() => setPanel("paste")}><span className={styles.importIcon}><ReaderIcon name="text" /></span><span><strong>Insert Text</strong><small>Notes, scripts, or a passage</small></span><ReaderIcon name="plus" /></button>
             <button type="button" className={`${styles.sourceRow} ${styles.freeBooksButton}`} onClick={openGutenbergBrowser}><span className={styles.importIcon}><ReaderIcon name="book" /></span><span><strong>Free Books</strong><small>New Author Works + Public Domain Books</small></span><ReaderIcon name="arrow" /><span className="always-free-badge">New</span></button>
@@ -3517,13 +3511,13 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
           <div className={`${styles.modal} ${styles.addModal}`} role="dialog" aria-modal="true" aria-label="Add reading" onMouseDown={(event) => event.stopPropagation()}>
             <span className={styles.kicker}>Add Reading</span>
             <h2>What would you like to add?</h2>
-            <div className={`${styles.folderChoices} ${styles.addChoices}`}>
+            <div className={styles.folderChoices}>
               <button onClick={() => { setPanel(null); fileInputRef.current?.click(); }}>
                 <span className={styles.addChoiceIcon}><ReaderIcon name="upload" /></span>
                 <span><strong>Upload File</strong><small>EPUB, PDF, TXT, DOCX, HTML, or Markdown</small></span>
                 <i>&gt;</i>
               </button>
-              <button onClick={() => { setPanel(null); setScanOpen(true); }}><span className={styles.addChoiceIcon}><ReaderIcon name="upload" /></span><span><strong>Scan Pages</strong><small>Photograph and recognize printed text</small></span><i>&gt;</i></button>
+              <button onClick={() => { setPanel(null); setScanOpen(true); }}><span className={styles.addChoiceIcon}><ReaderIcon name="scan" /></span><span><strong>Scan Pages</strong><small>Photograph and recognize printed text</small></span><i>&gt;</i></button>
               <button onClick={() => setPanel("url")}>
                 <span className={`${styles.addChoiceIcon} ${styles.webChoiceIcon}`}><ReaderIcon name="link" /></span>
                 <span><strong>Web Link</strong><small>Import an article from the web</small></span>
@@ -3632,7 +3626,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
             <h2>{organizingBook.title}</h2>
             <p>Move this book to a folder, or return it to the main library.</p>
             <div className={styles.organizeCover}>
-              <BookCover book={organizingBook} index={0} />
+              <BookCover book={organizingBook} />
               <div>
                 <strong>Cover art</strong>
                 <button type="button" disabled={coverBusy} onClick={() => coverInputRef.current?.click()}>{coverBusy ? "Saving cover…" : "Change cover"}</button>

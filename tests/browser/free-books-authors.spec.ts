@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("Free Books features published indie books ahead of public-domain books", async ({ page }) => {
+test("Free Books lists indie matches first in search and features them in Indie", async ({ page }) => {
   await page.route("**/api/authors/books", (route) => route.fulfill({ json: { books: [
     { id: "book-1", slug: "river-story", title: "The River Story", description: "A journey down the river.", author_name: "Robin Writer", cover_path: null, reads: 19 },
     { id: "book-2", slug: "night-story", title: "The Night Story", description: "After dark.", author_name: "Morgan Writer", cover_path: null, reads: 27 },
@@ -21,6 +21,10 @@ test("Free Books features published indie books ahead of public-domain books", a
   await expect(dialog.getByRole("heading", { name: "Free Books" })).toBeVisible();
   await expect(dialog.getByText("Browse EPUBs for reading and narration")).toHaveCount(0);
   const items = dialog.locator("article");
+  await expect(items).toHaveCount(1);
+  await expect(items.first()).toContainText("A Classic");
+  await dialog.getByLabel("Search free books").fill("Story");
+  await dialog.getByRole("button", { name: "Search", exact: true }).click();
   await expect(items).toHaveCount(3);
   await expect(items.nth(0)).toContainText("The River Story");
   await expect(items.nth(0)).toContainText("Indie Author");
@@ -40,6 +44,9 @@ test("Free Books features published indie books ahead of public-domain books", a
   await dialog.getByRole("button", { name: "Classics" }).click();
   await expect(dialog.getByText("Indie Author")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Popular" }).click();
+  await expect(items).toHaveCount(1);
+  await dialog.getByRole("button", { name: "Indie", exact: true }).click();
+  await expect(items).toHaveCount(2);
   await expect(dialog.getByText("Indie Author")).toHaveCount(2);
   await expect(items.nth(0)).toContainText("19 reads");
   await items.nth(0).getByRole("button", { name: "Add" }).click();

@@ -12,6 +12,9 @@
   --line: #e2e6ee;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --sans: "Avenir Next", Avenir, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --ui: "DM Sans Variable", var(--sans);
+  --listening-blue: linear-gradient(118deg, #376cf2, #5351e7 85%);
+  --listening-shadow: inset 0 1px 0 #ffffff47, 0 2px 4px #17257120, 0 7px 20px #3a58ee30;
   --shadow-sm: 0 1px 2px rgba(32, 38, 51, .04), 0 6px 18px rgba(32, 38, 51, .04);
   --shadow-lg: 0 16px 48px rgba(32, 38, 51, .09);
 }
@@ -42,14 +45,14 @@ button, textarea, input, select { font: inherit; }
 }
 
 /* Site chrome */
-.christmas-strip { position: relative; display: flex; align-items: center; justify-content: center; gap: 18px; padding: 8px 20px; background: linear-gradient(110deg, #103d32, #176049); color: #fff; font-size: 14px; line-height: 1.4; }
+.christmas-strip { position: relative; display: flex; align-items: center; justify-content: center; gap: 18px; padding: 8px 20px; background: linear-gradient(110deg, #172853, #243565 55%, #302758); color: #f1f4ff; font: 500 13px/1.4 var(--ui); }
 .christmas-strip strong, .christmas-strip a { color: #ffdf97; font-weight: 750; }
 .christmas-strip [role="timer"] { color: #fff5d8; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .christmas-strip a { white-space: nowrap; text-underline-offset: 3px; }
 .christmas-strip a:hover { color: white; }
 @media (max-width: 800px) {
   .christmas-strip { flex-wrap: wrap; gap: 4px 16px; padding: 8px 14px; font-size: 12px; text-align: center; }
-  .christmas-strip > span:first-child { flex-basis: 100%; }
+  .christmas-strip > span:first-child { flex-basis: 100%; text-wrap: balance; }
 }
 .site-header {
   position: sticky;
@@ -96,6 +99,57 @@ button, textarea, input, select { font: inherit; }
 .school-cta { color: #fff; background: var(--forest); border-color: var(--forest); }
 .school-cta:hover { background: var(--forest-deep); border-color: var(--forest-deep); }
 .school-cta:focus-visible { outline: 2px solid var(--forest); outline-offset: 3px; }
+
+/* The landing header continues the hero palette while the other routes keep their own chrome. */
+.home-appearance { display: none; }
+.site-header:has(+ .landing) {
+  --ink: #f8faff;
+  --line: #b9caff21;
+  --nav-secondary: #c5cee4;
+  --nav-tint: #ffffff0a;
+  background: #090e20f2;
+  font-family: var(--ui);
+}
+html[data-appearance="light"] .site-header:has(+ .landing) {
+  --ink: #172044;
+  --line: #243f831c;
+  --nav-secondary: #465273;
+  --nav-tint: #fff;
+  background: #fafbfff2;
+}
+.site-header:has(+ .landing) .brand { font-family: inherit; font-weight: 740; }
+.site-header:has(+ .landing) .brand-mark { width: 37px; height: 37px; border-radius: 11px; background: var(--listening-blue); box-shadow: var(--listening-shadow); }
+.site-header:has(+ .landing) .links a { color: var(--nav-secondary); font-size: 14px; font-weight: 540; }
+.site-header:has(+ .landing) .links a:hover { color: var(--ink); }
+.site-header:has(+ .landing) :is(.home-appearance,.school-cta) {
+  display: inline-grid;
+  place-items: center;
+  height: 38px;
+  color: var(--ink);
+  background: var(--nav-tint);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.site-header:has(+ .landing) .school-cta { display: inline-flex; align-items: center; white-space: pre; }
+.site-header:has(+ .landing) :is(.home-appearance,.school-cta):hover { background: #7488fd21; }
+.home-appearance { width: 38px; }
+.home-appearance span { display: none; }
+.home-appearance svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; transition: transform .25s; }
+@media (prefers-reduced-motion: no-preference) {
+  .home-appearance:hover svg { transform: rotate(25deg); }
+}
+@media (max-width: 560px) {
+  .site-header:has(+ .landing) .header-actions { width: auto; margin-left: auto; }
+  .site-header:has(+ .landing) .school-cta { padding: 7px 10px; font-size: 12px; text-transform: capitalize; }
+  .site-header:has(+ .landing) .school-cta span { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+  .site-header:has(+ .landing) .brand-mark { width: 32px; height: 32px; }
+}
+@media (max-width: 359px) {
+  .site-header:has(+ .landing) nav { width: calc(100% - 20px); }
+  .site-header:has(+ .landing) .brand { font-size: 15px; gap: 5px; }
+}
 
 .reader-app-route { min-height: 100vh; }
 @media (max-width: 800px) {
@@ -565,4 +619,3 @@ footer .brand { color: var(--ink); }
   html { scroll-behavior: auto; }
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
-body[data-reader-fullscreen="true"] > button[aria-label="Contact support"] { display: none; }
