@@ -326,7 +326,7 @@
   left: -10px;
   width: 3px;
   border-radius: 3px;
-  background: var(--reading-word-text, #254895);
+  background: currentColor;
   opacity: .5;
 }
 .viewToggle { display: flex; gap: 3px; padding: 3px; background: #f1f4fa; border-radius: 8px; }
@@ -2027,6 +2027,8 @@ main[data-theme="dark"] .librarySidebar .accountPopover button:last-child:hover:
 .readingShell[data-theme="dark"] .viewToggle button:hover { color: #eef4ff; }
 .readingShell[data-theme="dark"] .viewToggle button[aria-pressed="true"] { color: #fff; background: rgba(108, 142, 255, .26); box-shadow: inset 0 0 0 1px rgba(160, 188, 255, .22); }
 .readingShell[data-theme="dark"] .nativePane .readingToolbar { background: var(--player-surface); }
+.readingShell[data-theme="dark"] .articleCredit { color: var(--app-secondary); background: var(--player-surface); }
+.readingShell[data-theme="dark"] .articleCredit a { color: #afc4ff; }
 .readingShell[data-theme="dark"] .readingSelectionActions { background: rgba(11, 20, 43, .94); }
 .readingShell[data-theme="dark"] .readingSelectionActions button { color: #d3e1fb; background: rgba(255, 255, 255, .06); border-color: rgba(163, 188, 255, .16); }
 .readingShell[data-theme="dark"] .nativeNotice { color: #9fb0d0; }

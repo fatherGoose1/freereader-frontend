@@ -248,13 +248,13 @@ test("Original PDF keeps its page artwork while E-reader uses the chosen tint", 
   await page.getByRole("button", { name: "Font", exact: true }).click();
   const panel = page.getByRole("dialog", { name: "Font settings" });
   await expect(panel).toContainText("Original PDF pages keep their embedded appearance");
-  await panel.getByRole("button", { name: "Dark Mode" }).click();
+  await panel.getByRole("button", { name: "Dark mode", exact: true }).click();
   await panel.getByRole("button", { name: "Done" }).click();
   expect(await samplePage()).toEqual([255, 255, 255, 255]);
   const expand = page.getByRole("button", { name: "Expand reading tools" });
   if (await expand.isVisible()) await expand.click();
   await page.getByRole("button", { name: "E-reader", exact: true }).click();
-  await expect(page.locator('[class*="eReaderViewport"]')).toHaveCSS("background-color", "rgb(29, 36, 48)");
+  await expect(page.locator('[class*="eReaderViewport"]')).toHaveCSS("background-color", "rgb(9, 14, 32)");
 });
 
 test("PDF reading controls do not cover either view on desktop", async ({ page }) => {

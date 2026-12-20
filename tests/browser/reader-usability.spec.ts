@@ -1209,8 +1209,15 @@ test("font settings preview spacing and tint immediately and retain position acr
   await panel.getByRole("slider", { name: "Line spacing" }).press("End");
   await panel.getByRole("slider", { name: "Word spacing" }).focus();
   await panel.getByRole("slider", { name: "Word spacing" }).press("End");
-  await panel.getByRole("button", { name: "Dark Mode" }).click();
+  const backgrounds = panel.getByRole("group", { name: "Reading background" });
+  await expect(backgrounds.getByRole("button")).toHaveCount(8);
+  await expect(backgrounds.getByRole("button", { name: "Dark mode", exact: true })).toHaveAttribute("aria-pressed", "true");
   const preview = panel.getByLabel("Live reading preview");
+  await expect(preview).toHaveCSS("background-color", "rgb(9, 14, 32)");
+  await backgrounds.getByRole("button", { name: "True Black" }).click();
+  await expect(preview).toHaveCSS("background-color", "rgb(0, 0, 0)");
+  await expect(page.locator('[class*="eReaderViewport"]')).toHaveCSS("background-color", "rgb(0, 0, 0)");
+  await backgrounds.getByRole("button", { name: "Charcoal" }).click();
   await expect(preview).toHaveCSS("background-color", "rgb(29, 36, 48)");
   await expect(preview).toHaveCSS("word-spacing", "6px");
   await expect(page.locator('article [aria-current="true"]')).toHaveText("Chapter 3");

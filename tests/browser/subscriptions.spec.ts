@@ -94,6 +94,9 @@ test("paste a feed in the library modal, read, search and organize", async ({ pa
   await expect(preview).toHaveCount(0);
   await page.getByRole("button", { name: "Open in reader" }).click();
   await expect(page.getByText(/complete text of the small experiment/).first()).toBeVisible();
+  const credit = page.locator('[class*="articleCredit"]');
+  await expect(credit).toHaveCSS("background-color", "rgb(20, 29, 52)");
+  await expect(credit.getByRole("link", { name: /Field Notes/ })).toHaveCSS("color", "rgb(175, 196, 255)");
   await expect.poll(() => unread).toBe(false);
   expect(speech).toBe(0);
   await page.getByRole("button", { name: "Subscriptions", exact: true }).click();

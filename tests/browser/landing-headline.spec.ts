@@ -117,7 +117,7 @@ test("the hero, library and reading view share a saved appearance", async ({ pag
   const paper = page.locator('[class*="eReaderViewport"]');
   await expect(paper).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await page.getByRole("button", { name: "Switch to dark mode" }).click();
-  await expect(paper).toHaveCSS("background-color", "rgb(29, 36, 48)");
+  await expect(paper).toHaveCSS("background-color", "rgb(9, 14, 32)");
   await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.setViewportSize({ width: 320, height: 740 });
   await expect(page.getByRole("button", { name: "Dark", exact: true })).toHaveAttribute("aria-pressed", "true");
