@@ -3,7 +3,6 @@ import SupportWidget from "./components/SupportWidget";
 import GoldAuthReturn from "./components/GoldAuthReturn";
 import PasswordRecovery from "./components/PasswordRecovery";
 import "@fontsource-variable/dm-sans/wght.css";
-import "@fontsource-variable/newsreader/standard-italic.css";
 import "./globals.css";
 
 export const metadata: Metadata = {

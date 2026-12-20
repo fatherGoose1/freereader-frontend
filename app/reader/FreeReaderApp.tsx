@@ -72,11 +72,13 @@ import { matchWordTimings, wordAtTime, type SpokenWord, type TimedSpokenWord, ty
 import { disconnectLms, fetchLmsConnections, LMS_LABELS, LmsError, lmsImportErrorMessage,
   registerDropboxSelection, registerOneDriveSelection, registerOneDriveSession, setLmsDriveItem,
   startLmsAuthorization, startLmsDrivePick, syncLmsProvider,
-  type LmsConnectionsResponse, type LmsFile, type LmsProvider } from "./lms";
+  type LmsConnection, type LmsConnectionsResponse, type LmsFile, type LmsProvider } from "./lms";
 import { cloudProviderForSourceIdentifier, folderFileCounts, isCloudSourceIdentifier, listReaderLibrary } from "./driveLibrary";
 import DrivePicker, { DriveLogo, FileCount } from "./DrivePicker";
 import CloudPicker, { DropboxLogo, OneDriveLogo } from "./CloudPicker";
 import SubscriptionsDialog from "./SubscriptionsDialog";
+import { NotificationButton, NotificationsDialog } from "./Notifications";
+import { useNotifications } from "./useNotifications";
 import { chooseDropboxFiles, loadDropboxChooser } from "./dropboxChooser";
 import { CloudImportError } from "./cloudImport";
 import { connectOneDrive as connectOneDriveAccount, currentOneDriveSession, forgetOneDriveSession,
@@ -92,7 +94,7 @@ const NativeDocumentReader = dynamic(() => import("./NativeDocumentReader"), { s
 const PENDING_FEED = "freereader:pending-feed";
 type ReadingView = "native" | "ereader";
 
-type Panel = "voice" | "voicePicker" | "clone" | "font" | "readingSettings" | "url" | "gutenberg" | "freeBooks" | "folder" | "deleteFolder" | "add" | "paste" | "lms" | "dropbox" | "onedrive" | "subscriptions" | null;
+type Panel = "voice" | "voicePicker" | "clone" | "font" | "readingSettings" | "url" | "gutenberg" | "freeBooks" | "folder" | "deleteFolder" | "add" | "paste" | "lms" | "dropbox" | "onedrive" | "subscriptions" | "notifications" | null;
 // Backend English synthesis is batched: several short passages share one round trip.
 const BATCH_MAX_BLOCKS = 2;
 const BATCH_MAX_CHARS = 1200;
@@ -178,6 +180,14 @@ function driveTelemetryErrorCategory(code: string, context: "connection" | "pick
 }
 
 type DriveSyncTrigger = "app_entry" | "automatic" | "manual" | "picker_return" | "selection";
+
+function watchesCloudFiles(connection: LmsConnection) {
+  if (connection.status !== "connected") return false;
+  // Dropbox and OneDrive currently grant access only to explicit file picks.
+  // Only poll a folder when the provider actually grants a folder watch.
+  if (connection.provider === "google_drive") return !!(connection.watchFolderId || connection.watchedFileIds?.length);
+  return (connection.provider === "dropbox" || connection.provider === "onedrive") && !!connection.watchFolderId;
+}
 
 function cloudPickerErrorMessage(provider: LmsProvider, error: unknown): string {
   const label = LMS_LABELS[provider];
@@ -507,6 +517,8 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   const { active: recoveringPassword, suppressPromotions } = usePasswordRecovery();
   const [accountSession, setSession] = useState<Session | null>(null);
   const session = recoveringPassword ? null : accountSession;
+  const notifications = useNotifications(managed || initialBook ? undefined : session?.user.id,
+    session?.access_token, books, panel === "subscriptions");
   const [authReady, setAuthReady] = useState(false);
   const [accountNoticeDismissed, setAccountNoticeDismissed] = useState(false);
   const christmasLive = useChristmasOfferLive();
@@ -1244,37 +1256,34 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   }, [managed, authReady, session, driveReturn]);
 
   useEffect(() => {
-    if (managed || !authReady || !session || !libraryLoaded || !lmsConnections || lmsAutoSyncDone.current) return;
+    if (managed || !authReady || !session || !libraryLoaded || !lmsConnections) return;
     if (usageOwner !== session.user.id || (enhanced && !cloudSyncCompleted)) return;
-    lmsAutoSyncDone.current = true;
-    const connected = lmsConnections.connections.filter((connection) =>
-      connection.provider === "google_drive" && connection.status === "connected"
-      && Boolean(connection.watchFolderId || (connection.watchedFileIds?.length ?? 0)));
-    if (!connected.length) return;
-    void (async () => {
-      for (const connection of connected) await syncLmsNow(connection.provider, false, { trigger: "app_entry" });
-    })();
-  }, [managed, authReady, session?.user.id, libraryLoaded, lmsConnections, enhanced, cloudSyncCompleted, usageOwner]);
-
-  useEffect(() => {
-    if (managed || !authReady || !session || !libraryLoaded) return;
-    const drive = lmsConnections?.connections.find((connection) => connection.provider === "google_drive");
-    if (!drive || drive.status !== "connected"
-      || !(drive.watchFolderId || (drive.watchedFileIds?.length ?? 0))) return;
+    const connected = lmsConnections.connections.filter(watchesCloudFiles);
     let cancelled = false;
+    const sync = async (trigger: "app_entry" | "automatic") => {
+      for (const connection of connected) {
+        if (cancelled || driveWork.current) return;
+        try { await syncLmsNow(connection.provider, false, { trigger }); }
+        catch { /* A failed connection should not stop the next provider. */ }
+      }
+    };
+    if (!lmsAutoSyncDone.current) {
+      lmsAutoSyncDone.current = true;
+      void sync("app_entry");
+    }
+    if (!connected.length) return;
     const poll = () => {
-      if (cancelled || document.visibilityState !== "visible" || !lmsAutoSyncDone.current || lmsBusy || syncRunning.current) return;
-      void syncLmsNow("google_drive", false, { trigger: "automatic" });
+      if (!document.hidden && !lmsBusy && !syncRunning.current) void sync("automatic");
     };
     const interval = window.setInterval(poll, 60_000);
-    const onVisibility = () => { if (document.visibilityState === "visible") poll(); };
-    document.addEventListener("visibilitychange", onVisibility);
+    document.addEventListener("visibilitychange", poll);
     return () => {
       cancelled = true;
       clearInterval(interval);
-      document.removeEventListener("visibilitychange", onVisibility);
+      document.removeEventListener("visibilitychange", poll);
     };
-  }, [managed, authReady, session?.user.id, session?.access_token, libraryLoaded, lmsConnections?.connections, lmsBusy]);
+  }, [managed, authReady, session?.user.id, session?.access_token, libraryLoaded, lmsConnections, lmsBusy,
+    enhanced, cloudSyncCompleted, usageOwner]);
 
   async function refreshLmsConnections(token = session?.access_token) {
     if (managed || !token) { setLmsConnections(null); return; }
@@ -1301,6 +1310,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     const trigger = selection?.trigger ?? (manual ? "manual" : "automatic");
     const isDrive = provider === "google_drive";
     const isCloud = provider === "google_drive" || provider === "dropbox" || provider === "onedrive";
+    const arrivals: string[] = [];
     const started = Date.now();
     let finish!: () => void;
     driveWork.current = new Promise<void>((resolve) => { finish = resolve; });
@@ -1342,6 +1352,11 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
             return;
           }
           if (!event.book) return;
+          // Explicit picks already have import feedback. Notify only when sync
+          // discovers a new document, never for edits or failed downloads.
+          if (event.kind === "imported" && trigger !== "selection" && trigger !== "picker_return") {
+            arrivals.push(event.book.id);
+          }
           const properties = {
             ...documentProperties(event.book),
             source: provider,
@@ -1357,6 +1372,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
         signal.throwIfAborted();
         setBooks(stored.books);
         setFolders(stored.folders);
+        notifications.imported(arrivals);
         libraryChanged();
       }
       if (manual) {
@@ -1910,6 +1926,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   useLayoutEffect(() => {
     if (managed || !authReady) return;
     let current = true;
+    setPanel((value) => value === "notifications" ? null : value);
     setLibraryLoaded(false);
     setBooks([]); setFolders([]); setActiveFolderId(null); setOrganizingBook(null);
     setFeedFilters(allItems);
@@ -2834,6 +2851,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       return;
     }
     const epoch = ++bookOpenEpoch.current;
+    const ownerSignal = book.driveOwnerId ? driveSession.current?.signal : undefined;
     setReturnToSubscriptions(panel === "subscriptions");
     resetPlayback();
     setPanel(null);
@@ -2845,7 +2863,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       setMessage("Preparing PDF narration without headers, footers, or footnotes…");
       try {
         const source = await getNativeSource(book.id);
-        if (epoch !== bookOpenEpoch.current) return;
+        if (epoch !== bookOpenEpoch.current || ownerSignal?.aborted) return;
         if (source) {
           const parsed = await parseFile(new File([source], book.sourceName, { type: "application/pdf" }));
           prepared = refreshPdfNarration(book, parsed);
@@ -2857,13 +2875,14 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
         if (epoch === bookOpenEpoch.current) setBusy(false);
       }
     }
-    if (epoch !== bookOpenEpoch.current) return;
+    if (epoch !== bookOpenEpoch.current || ownerSignal?.aborted) return;
     setMessage("");
     const language = languageForBook(prepared);
     const rechunked = rechunkPdfBook(prepared, chunkText);
     const ready = rechunked.language ? rechunked : { ...rechunked, language, updatedAt: new Date().toISOString() };
     selectedRef.current = ready;
     setSelected(ready);
+    notifications.opened(ready);
     setVoice(voiceForLanguage(preferredVoiceForBook(ready, preferencesRef.current, language) ?? "af_heart", language));
     if (ready !== book) {
       setBooks((current) => current.map((value) => value.id === book.id ? ready : value));
@@ -3067,7 +3086,9 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
             setSelected(null);
             setPanel(returnToSubscriptions ? "subscriptions" : null);
             setMessage("Your reading position has been saved.");
-          }}><ReaderIcon name="back" /> {managed?.exitLabel ?? (initialBook ? "Back to library" : returnToSubscriptions ? "Subscriptions" : "Library")}</button>
+          }}><ReaderIcon name="back" /> {managed?.exitLabel ?? (initialBook ? "Back to library" : returnToSubscriptions ? "Subscriptions" : "Library")}
+            {!returnToSubscriptions && notifications.count > 0 && <span className={styles.notificationDot} aria-hidden="true" />}
+          </button>
           <div className={styles.readerTitle}><strong>{selected.title}</strong><span>{chapter?.title ?? (articleUrl ? selected.sourceName : "Beginning")}</span></div>
           <div className={styles.readerTools}>
             {managed?.header}
@@ -3402,6 +3423,10 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
               <h1>Your library</h1>
               <p>{activeFolder ? folderPath(activeFolder, folders) : "Books, documents, feeds, and saved reading."}</p>
             </div>
+            {session && <NotificationButton count={notifications.count} onClick={() => {
+              notifications.refresh();
+              setPanel("notifications");
+            }} />}
           </header>
           {!activeFolderId && !search && continueBook && (
             <section className={styles.continueCard} aria-label="Continue reading">
@@ -3490,9 +3515,9 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
             <button type="button" className={styles.sourceRow} onClick={() => setScanOpen(true)}><span className={styles.importIcon}><ReaderIcon name="scan" /></span><span><strong>Scan Pages</strong><small>Capture printed pages</small></span><ReaderIcon name="plus" /></button>
             <button type="button" className={styles.sourceRow} onClick={() => setPanel("url")}><span className={styles.importIcon}><ReaderIcon name="link" /></span><span><strong>Web Link</strong><small>Turn an article into audio</small></span><ReaderIcon name="plus" /></button>
             <button type="button" className={styles.sourceRow} onClick={() => setPanel("paste")}><span className={styles.importIcon}><ReaderIcon name="text" /></span><span><strong>Insert Text</strong><small>Notes, scripts, or a passage</small></span><ReaderIcon name="plus" /></button>
-            <button type="button" className={`${styles.sourceRow} ${styles.freeBooksButton}`} onClick={openGutenbergBrowser}><span className={styles.importIcon}><ReaderIcon name="book" /></span><span><strong>Free Books</strong><small>New Author Works + Public Domain Books</small></span><ReaderIcon name="arrow" /><span className="always-free-badge">New</span></button>
+            <button type="button" className={styles.sourceRow} onClick={openGutenbergBrowser}><span className={styles.importIcon}><ReaderIcon name="book" /></span><span><strong>Free Books</strong><small>Indie and public domain books</small></span><ReaderIcon name="arrow" /></button>
             <button type="button" ref={subscriptionsTrigger} className={styles.sourceRow} aria-haspopup="dialog" onClick={() => setPanel("subscriptions")}><span className={styles.importIcon}><ReaderIcon name="subscriptions" /></span><span><strong>Subscriptions</strong><small>Add and manage RSS feeds</small></span><ReaderIcon name="plus" /></button>
-            <button type="button" className={styles.sourceRow} onClick={openLmsDialog}><span className={styles.importIcon}><DriveLogo /></span><span><strong>Google Drive</strong><small>Choose files from Drive</small></span><ReaderIcon name="arrow" /></button>
+            <button type="button" className={styles.sourceRow} onClick={openLmsDialog}><span className={styles.importIcon}><DriveLogo /></span><span><strong>Google Drive</strong><small>Choose files or folders</small></span><ReaderIcon name="arrow" /></button>
             <button type="button" className={styles.sourceRow} onClick={() => openCloudDialog("dropbox")}><span className={styles.importIcon}><DropboxLogo /></span><span><strong>Dropbox</strong><small>Choose files from Dropbox</small></span><ReaderIcon name="arrow" /></button>
             <button type="button" className={styles.sourceRow} onClick={() => openCloudDialog("onedrive")}><span className={styles.importIcon}><OneDriveLogo /></span><span><strong>OneDrive</strong><small>Choose files from OneDrive</small></span><ReaderIcon name="arrow" /></button>
           </div>
@@ -3502,6 +3527,9 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
           </details>
         </aside>
       </div>
+      {panel === "notifications" && session && <NotificationsDialog key={session.user.id} notifications={notifications}
+        token={session.access_token} openBook={openBook} openArticle={openSubscription} onClose={() => setPanel(null)}
+        subscriptions={() => { setFeedFilters(allItems); setPanel("subscriptions"); }} />}
       {panel === "subscriptions" && <SubscriptionsDialog key={session?.user.id ?? "guest"} token={session?.access_token}
         onOpen={openSubscription} onClose={() => setPanel(null)} initialUrl={guestFeed}
         signIn={(address) => { setGuestFeed(address); signIn(); }} hidden={signingInForFeeds || upgradeOpen || redeemOpen}
@@ -3530,13 +3558,13 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
               </button>
               <button onClick={openGutenbergBrowser}>
                 <span className={`${styles.addChoiceIcon} ${styles.gutenbergChoiceIcon}`}><ReaderIcon name="book" /></span>
-                <span><strong>Free Books</strong><small>New Author Works + Public Domain Books</small></span>
+                <span><strong>Free Books</strong><small>Indie and public domain books</small></span>
                 <i>&gt;</i>
               </button>
               <button aria-haspopup="dialog" onClick={() => setPanel("subscriptions")}><span className={styles.addChoiceIcon}><ReaderIcon name="subscriptions" /></span><span><strong>Subscriptions</strong><small>Add and manage RSS feeds</small></span><i>&gt;</i></button>
               <button onClick={openLmsDialog}>
                 <span className={styles.addChoiceIcon}><DriveLogo /></span>
-                <span><strong>Google Drive</strong><small>Choose files from Drive</small></span>
+                <span><strong>Google Drive</strong><small>Choose files or folders</small></span>
                 <i>&gt;</i>
               </button>
               <button onClick={() => openCloudDialog("dropbox")}>

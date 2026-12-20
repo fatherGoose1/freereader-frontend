@@ -83,3 +83,13 @@ export async function feedRequest<T>(token: string, path: string, method = "GET"
   if (!response.ok || !data) throw new Error(feedMessage(data?.error));
   return data;
 }
+
+export type OpenArticle = (item: Article, source: Source, text: string, signal: AbortSignal) => Promise<void>;
+
+export async function openFeedArticle(token: string, item: Article, source: Source, signal: AbortSignal, open: OpenArticle) {
+  const { text } = await feedRequest<{ text: string }>(token, `article/${source.id}/${item.id}`, "GET", undefined, signal);
+  signal.throwIfAborted();
+  await open(item, source, text, signal);
+  // Opening the reader unmounts the dialog and cancels its signal.
+  if (item.unread) await feedRequest(token, "read", "PUT", { id: item.id, source: source.id, read: true });
+}

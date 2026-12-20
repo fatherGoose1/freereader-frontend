@@ -1,0 +1,80 @@
+.bell {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--lib-line);
+  border-radius: 14px;
+  background: var(--lib-panel);
+  color: var(--lib-text);
+  box-shadow: var(--lib-shadow);
+}
+.bell:hover { color: var(--lib-action); border-color: var(--lib-action); }
+.bell span {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 21px;
+  padding: 2px 5px;
+  background: var(--listening-blue);
+  border-radius: 99px;
+  color: white;
+  font: 700 11px/17px var(--ui);
+}
+.dialog.dialog {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 0 8px;
+  width: min(460px, 100%);
+  min-width: 0;
+  max-height: min(680px, 100dvh - 36px);
+  color: var(--lib-text);
+}
+.dialog header, .actions, .dialog footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 18px;
+}
+.dialog header h2 { margin: 0; font-size: 22px; letter-spacing: -.04em; }
+.dialog button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 6px;
+  background: transparent;
+  color: var(--lib-action);
+  border: none;
+  border-radius: 9px;
+  min-height: 40px;
+  font: 600 13px var(--ui);
+}
+.dialog button:hover { background: var(--lib-track); }
+.dialog button:focus-visible { outline-offset: -3px; }
+.dialog header button { width: 40px; color: var(--lib-text); }
+.dialog > p { margin: 4px 18px; }
+.actions { font-size: 13px; color: var(--lib-muted); min-height: 42px; }
+.list { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.dialog .item {
+  width: 100%;
+  padding: 15px 20px;
+  gap: 14px;
+  border-radius: 0;
+  border-top: 1px solid var(--lib-line);
+  text-align: left;
+  color: var(--lib-muted);
+}
+.item span { display: grid; gap: 3px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.item small { font-size: 12px; font-weight: 450; }
+.item strong { font-size: 14px; font-weight: 520; }
+.item[data-unseen="true"] strong { color: var(--lib-text); font-weight: 660; }
+.item[data-unseen="true"] svg { color: var(--lib-action); }
+.item i { width: 8px; height: 8px; border-radius: 50%; background: var(--lib-action); }
+.empty { padding: 30px 24px; text-align: center; }
+.empty svg { display: block; width: 30px; height: 30px; margin: 0 auto 14px; color: var(--lib-action); }
+.empty p { max-width: 32ch; margin: 6px auto; }
+.dialog footer { padding-top: 6px; border-top: 1px solid var(--lib-line); justify-content: center; background: transparent; }

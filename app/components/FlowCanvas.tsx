@@ -72,20 +72,6 @@ export default function FlowCanvas({ className }: { className: string }) {
 
       draw = (time) => {
         ctx.clearRect(0, 0, width, height);
-        ctx.fillStyle = gradient;
-        for (const [x, y, size] of [[-.36, -.56, 5], [-.24, .64, 3], [.19, -.7, 3], [.39, .5, 5]]) {
-          ctx.save();
-          ctx.translate(cx + x * span, cy + y * amplitude);
-          const radius = (compact ? .75 : 1) * (size + Math.sin(x * 42 + time * 1.5));
-          ctx.beginPath();
-          ctx.moveTo(0, -radius);
-          for (let i = 0; i < 4; i++) {
-            ctx.quadraticCurveTo(0, 0, radius, 0);
-            ctx.rotate(Math.PI / 2);
-          }
-          ctx.fill();
-          ctx.restore();
-        }
         paths.forEach(({ path, at, stroke }, index) => {
           ctx.strokeStyle = stroke;
           ctx.lineWidth = 1.15;

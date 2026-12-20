@@ -8,10 +8,12 @@ import {
   feedMessage,
   feedRequest,
   license,
+  openFeedArticle,
   searchSources,
   type Article,
   type Filters,
   type Inbox,
+  type OpenArticle,
   type Source,
 } from "./subscriptions";
 import reader from "./reader.module.css";
@@ -135,7 +137,7 @@ export default function SubscriptionsDialog({
   initialUrl: string;
   filters: Filters;
   onFilters: (value: Filters) => void;
-  onOpen: (item: Article, source: Source, text: string, signal: AbortSignal) => Promise<void>;
+  onOpen: OpenArticle;
 }) {
   const [managing, setManaging] = useState(false);
   const [url, setUrl] = useState(initialUrl);
@@ -270,11 +272,7 @@ export default function SubscriptionsDialog({
   }
 
   function open(item: Article, source: Source) {
-    void run("open", async (auth, signal) => {
-      const { text } = await feedRequest<{ text: string }>(auth, `article/${source.id}/${item.id}`, "GET", undefined, signal);
-      await onOpen(item, source, text, signal);
-      if (item.unread) await feedRequest(auth, "read", "PUT", { id: item.id, source: source.id, read: true });
-    });
+    void run("open", (auth, signal) => openFeedArticle(auth, item, source, signal, onOpen));
   }
 
   function switchView(manage: boolean) {

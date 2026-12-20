@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { loadEnvConfig } from "@next/env";
 
 loadEnvConfig(process.cwd());
@@ -25,7 +25,7 @@ test("existing subscription links reopen the modal without automatically followi
   expect(requests).toBe(0);
 });
 
-test("paste a feed in the library modal, read, search and organize", async ({ page }) => {
+async function mockReader(page: Page) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   test.skip(!url, "Requires a configured Supabase browser client");
   const user = { id: "88888888-8888-4888-8888-888888888888", email: "reader@example.org", aud: "authenticated",
@@ -41,6 +41,10 @@ test("paste a feed in the library modal, read, search and organize", async ({ pa
   await page.route("**/api/v1/freereader/usage/**", (route) => route.fulfill({ json: {} }));
   await page.route("**/api/reader-lms/**", (route) => route.fulfill({ json: { connections: [], available: {} } }));
   await page.route("**/api/telemetry", (route) => route.fulfill({ status: 202, json: {} }));
+}
+
+test("paste a feed in the library modal, read, search and organize", async ({ page }) => {
+  await mockReader(page);
   let following = false, unread = true, folder = "", speech = 0;
   const feedUrl = "https://raphaelsebban.substack.com/feed";
   await page.route("**/api/*tts*", (route) => { speech++; return route.abort(); });
@@ -122,4 +126,137 @@ test("paste a feed in the library modal, read, search and organize", async ({ pa
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Your library" })).toBeVisible();
+});
+
+test("notifications detect feed arrivals, keep seen separate from read and open the article", async ({ page }, testInfo) => {
+  await mockReader(page);
+  let title = "", read = false, fail = false;
+  await page.route("**/api/reader-feeds/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/inbox")) {
+      if (fail) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+      return route.fulfill({ json: {
+        sources: [{ id: "notes", title: "Field Notes", url: "https://example.org/rss", folder: "", unread: +!read }],
+        items: title ? [{ id: "story", source: "notes", title, date: "2026-12-20", unread: !read }] : [],
+      } });
+    }
+    if (path.endsWith("/read")) {
+      expect(route.request().postDataJSON()).toEqual({ source: "notes", id: "story", read: true });
+      read = true;
+      return route.fulfill({ json: { ok: true } });
+    }
+    if (path.endsWith("/article/notes/story")) return route.fulfill({ json: { text: "A new post from the field appeared today." } });
+    return route.abort();
+  });
+  await page.goto("/reader/audiobooks");
+  const bell = page.getByRole("button", { name: /^Notifications/ });
+  const dialog = page.getByRole("dialog", { name: "Notifications" });
+  await bell.click();
+  await expect(dialog.getByText("You’re all caught up")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(bell).toBeFocused();
+  title = "A winter afternoon";
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(bell).toHaveAccessibleName("Notifications, 1 unseen");
+  await bell.click();
+  await expect(dialog.getByRole("button", { name: /A winter afternoon/ })).toHaveCount(1);
+  await page.screenshot({ path: testInfo.outputPath("notifications.png") });
+  await dialog.getByRole("button", { name: "Mark all as seen" }).click();
+  expect(read).toBe(false);
+  await page.reload();
+  await bell.click();
+  await expect(dialog.getByText(title)).toBeVisible();
+  await expect(dialog.getByText("No unseen notifications")).toBeVisible();
+  await dialog.getByRole("button", { name: "Close notifications" }).click();
+  fail = true;
+  await bell.click();
+  await expect(dialog.getByText(title)).toBeVisible();
+  const retry = dialog.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  fail = false;
+  await retry.click();
+  await expect(retry).toBeHidden();
+  await dialog.getByRole("button", { name: /A winter afternoon/ }).click();
+  await expect(page.locator("article")).toContainText("A new post from the field");
+  await expect.poll(() => read).toBe(true);
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await expect(bell).toHaveAccessibleName("Notifications");
+});
+
+test("the first feed load is quiet and later arrivals survive a reload", async ({ page }) => {
+  await mockReader(page);
+  const posts = ["From the archive"];
+  let followed = true;
+  await page.route("**/api/reader-feeds/inbox", (route) => route.fulfill({ json: {
+    sources: followed ? [{ id: "notes", title: "Field Notes", pending: false, unread: posts.length }] : [],
+    items: followed ? posts.map((title, index) => ({
+      id: `article-${index}`, title, source: "notes", date: `2026-12-${10 + index}`, unread: true,
+    })) : [],
+  } }));
+  await page.goto("/reader/audiobooks");
+  const bell = page.getByRole("button", { name: /^Notifications/ });
+  const dialog = page.getByRole("dialog", { name: "Notifications" });
+  await bell.click();
+  await expect(dialog.getByText(posts[0])).toBeVisible();
+  await expect(dialog.getByText("No unseen notifications")).toBeVisible();
+  posts.push("New this week");
+  await page.reload();
+  await expect(bell).toHaveAccessibleName("Notifications, 1 unseen");
+  await bell.click();
+  await expect(dialog.getByRole("button", { name: /New this week/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  followed = false;
+  await bell.click();
+  await expect(dialog.getByText("You’re all caught up")).toBeVisible();
+});
+
+test("a watched Drive folder notifies once for a new file and skips updates", async ({ page }, testInfo) => {
+  await mockReader(page);
+  let files: string[] = [], downloads = 0;
+  let updatedAt = "2026-12-01T00:00:00Z";
+  await page.route("**/api/reader-feeds/inbox", (route) => route.fulfill({ json: { sources: [], items: [] } }));
+  await page.route("**/api/reader-lms/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/connections")) return route.fulfill({ json: {
+      available: { google_drive: true },
+      connections: [{ provider: "google_drive", status: "connected", connected: true, watchFolderId: "weekly" }],
+    } });
+    if (path.endsWith("/tree")) return route.fulfill({ json: {
+      provider: "google_drive", folders: [{ key: "root", name: "Google Drive" }],
+      files: files.map((id) => ({ key: `file:${id}`, name: "Weekly report.txt", mimeType: "text/plain",
+        folderKey: "root", downloadId: id, updatedAt })),
+    } });
+    if (path.endsWith("/download")) {
+      downloads++;
+      return route.fulfill({ contentType: "text/plain", body: "The weekly report arrived from a shared folder today." });
+    }
+    return route.abort();
+  });
+  await page.setViewportSize({ width: 320, height: 740 });
+  const tree = page.waitForResponse("**/connections/google_drive/tree");
+  await page.goto("/reader/audiobooks");
+  await tree;
+  const bell = page.getByRole("button", { name: /^Notifications/ });
+  await expect(bell).toHaveAccessibleName("Notifications");
+  await page.getByRole("button", { name: "Light", exact: true }).click();
+  files = ["weekly"];
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(bell).toHaveAccessibleName("Notifications, 1 unseen");
+  await page.reload();
+  await expect(bell).toHaveAccessibleName("Notifications, 1 unseen");
+  await bell.click();
+  const dialog = page.getByRole("dialog", { name: "Notifications" });
+  await expect(dialog.getByRole("button", { name: /Google Drive/ })).toHaveCount(1);
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBe(320);
+  await page.screenshot({ path: testInfo.outputPath("drive-notifications.png") });
+  await dialog.getByRole("button", { name: /Google Drive/ }).click();
+  await expect(page.locator("article")).toContainText("weekly report arrived");
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await expect(bell).toHaveAccessibleName("Notifications");
+  updatedAt = "2026-12-02T00:00:00Z";
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect.poll(() => downloads).toBe(2);
+  await bell.click();
+  await expect(dialog.getByText("No unseen notifications")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /Google Drive/ })).toHaveCount(1);
 });

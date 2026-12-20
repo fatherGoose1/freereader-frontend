@@ -14,8 +14,8 @@ test("Free Books lists indie matches first in search and features them in Indie"
     body: `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>A Classic</title><content>Classic Author</content><link rel="subsection" href="https://www.gutenberg.org/ebooks/123.opds" /></entry></feed>`,
   }));
   await page.goto("/reader/audiobooks");
-  const freeBooks = page.getByRole("button", { name: /Free Books New Author Works \+ Public Domain Books New/ });
-  await expect(freeBooks.locator(".always-free-badge")).toHaveText("New");
+  const freeBooks = page.getByRole("button", { name: /^Free Books/ });
+  await expect(page.getByLabel("Add to your library").getByText("New", { exact: true })).toHaveCount(0);
   await freeBooks.click();
   const dialog = page.getByRole("dialog", { name: "Free Books" });
   await expect(dialog.getByRole("heading", { name: "Free Books" })).toBeVisible();

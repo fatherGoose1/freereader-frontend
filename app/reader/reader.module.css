@@ -165,7 +165,6 @@
 .importGrid strong { display: block; font-size: 14px; font-weight: 600; }
 .importGrid small { display: block; margin-top: 4px; color: var(--app-secondary); font-size: 11px; }
 .importGrid button > svg { width: 15px; height: 15px; margin-left: auto; color: #a5afbf; }
-.importGrid .freeBooksButton { position: relative; }
 .continueCard { display: flex; align-items: center; gap: 22px; margin-bottom: 24px; padding: 26px; background: #edf1fc; border: 1px solid #dce4fa; border-radius: 14px; }
 .continueInfo { min-width: 0; flex: 1; }
 .continueInfo h2 { margin: 6px 0; overflow: hidden; font-size: 23px; text-overflow: ellipsis; white-space: nowrap; }
@@ -277,6 +276,7 @@
 .readerTitle strong { overflow: hidden; font-size: 16px; font-weight: 650; letter-spacing: -.025em; text-overflow: ellipsis; white-space: nowrap; }
 .readerTitle span { overflow: hidden; color: var(--app-secondary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .readerTools { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.notificationDot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #6386ff; }
 .chapterPicker { position: relative; display: none; align-items: center; min-height: 42px; padding: 8px; color: #53627c; font-size: 12px; }
 .chapterPicker select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 .chapterPicker:focus-within { outline: 3px solid #8ba7ff; border-radius: 6px; }
@@ -769,8 +769,8 @@
 
 /* Mobile disclosures reclaim space without changing the desktop reader. */
 @media (max-width: 800px) {
-  .upgradeFab { right: 14px; }
-  .readingShell .upgradeFab { display: none; }
+  /* The inline Gold actions stay available without obscuring the library bell. */
+  .upgradeFab { display: none; }
   .readingShell .readerTop { display: flex; justify-content: space-between; gap: 6px; min-height: 50px; padding: max(6px, env(safe-area-inset-top)) 8px 6px; }
   .readingShell .readerTitle { display: none; }
   .readingShell .readerTop .textButton, .readingShell .chapterPicker { min-height: 38px; padding: 6px; font-size: 13px; font-weight: 550; }
@@ -1453,23 +1453,6 @@
 .sourceRow > span:nth-child(2) { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
 .sourceRow strong { color: var(--lib-text); font-size: 14px; font-weight: 610; line-height: 1.25; letter-spacing: -.015em; }
 .sourceRow small { color: var(--lib-muted); font-size: 12px; line-height: 1.35; text-wrap: pretty; }
-.sourcesList .freeBooksButton > svg { display: none; }
-.sourcesList :global(.always-free-badge) {
-  position: static;
-  flex: none;
-  margin-left: 0;
-  padding: 3px 6px;
-  color: #493712;
-  background: #ffe29a;
-  border: 1px solid #f3c765;
-  border-radius: 5px;
-  box-shadow: none;
-  font-size: 8px;
-  font-weight: 800;
-  letter-spacing: .03em;
-  line-height: 1;
-  transform: none;
-}
 .rightsDetails {
   margin-top: auto;
   padding: 12px 8px 0;

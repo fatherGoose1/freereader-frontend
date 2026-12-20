@@ -8,8 +8,6 @@
   --east: #8a4efd30;
   --west: #1d9cfa2e;
   --node: #151e39;
-  --spectrum: linear-gradient(100deg, #77e5ff, #96adff 48%, #dba6ff);
-  --stardust: #c4dcff;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -32,22 +30,6 @@
   --east: #d5b4ff69;
   --west: #9de9ff63;
   --node: #fff;
-  --spectrum: linear-gradient(100deg, #0878c8, #454ae7 48%, #9342cc);
-  --stardust: #4c66b9;
-}
-
-.backdrop {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  background-image:
-    radial-gradient(circle, var(--stardust) .7px, transparent 1px),
-    radial-gradient(circle, var(--stardust) .8px, transparent 1.3px),
-    radial-gradient(circle, var(--stardust) .6px, transparent 1px);
-  background-size: 117px 101px, 229px 149px, 83px 157px;
-  background-position: 11px 51px, 0 0, 34px 9px;
-  mask-image: linear-gradient(transparent 2%, #000 67%, transparent);
-  opacity: .32;
 }
 
 .wrap {
@@ -69,24 +51,9 @@
   text-wrap: balance;
 }
 .copy h1 span { display: block; }
-.gradientLine {
-  width: fit-content;
-  margin: .1em auto 0;
-  padding: .04em .1em 0;
-  color: transparent;
-  background: var(--spectrum);
-  background-clip: text;
-  font-family: "Newsreader Variable", Georgia, serif;
-  font-size: 1.24em;
-  font-weight: 470;
-  font-style: italic;
-  line-height: .96;
-  letter-spacing: -.025em;
-  word-spacing: .07em;
-}
 .subheading {
   max-width: 31em;
-  margin: 5px auto 0;
+  margin: 18px auto 0;
   color: var(--body);
   font-family: inherit;
   font-size: clamp(16px, 1.4vw, 19px);
@@ -232,8 +199,7 @@
 @media (max-width: 640px) {
   .wrap { width: calc(100% - 24px); padding-block: 29px 30px; }
   .copy h1 { font-size: clamp(34px, 10.7vw, 51px); line-height: 1.02; }
-  .gradientLine { margin-top: .08em; }
-  .subheading { max-width: 25em; margin-top: 6px; font-size: 15px; }
+  .subheading { max-width: 25em; margin-top: 14px; font-size: 15px; }
   .actions { gap: 4px 9px; max-width: 360px; margin: 20px auto 0; }
   .primary, .secondary, .actions :global(.app-store-button) {
     padding: 9px 14px;
@@ -258,7 +224,4 @@
   .primary:hover svg { transform: translateX(3px); }
   .node:hover .orb { transform: translateY(-3px) rotate(-5deg) scale(1.07); }
   .actions a:active { transform: scale(.97); }
-}
-@media (forced-colors: active) {
-  .gradientLine { color: CanvasText; }
 }

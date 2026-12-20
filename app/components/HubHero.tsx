@@ -8,12 +8,11 @@ import styles from "./hubHero.module.css";
 export default function HubHero() {
   return (
     <section className={styles.hero} aria-labelledby="hero-heading">
-      <div className={styles.backdrop} aria-hidden="true" />
       <div className={styles.wrap}>
         <div className={styles.copy}>
           <h1 id="hero-heading">
             <span>Anything on the internet</span>{" "}
-            <span className={styles.gradientLine}>read aloud.</span>
+            <span>read aloud.</span>
           </h1>
           <h2 className={styles.subheading}>Stream your files, articles, PDFs, <span>RSS feeds,</span> and listen to them as audiobooks.</h2>
           <div className={styles.actions}>

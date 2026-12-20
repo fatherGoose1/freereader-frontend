@@ -9,6 +9,10 @@ test("landing hero presents the reading hub, flowing light field, and primary ac
   const heading = hero.getByRole("heading", { level: 1, name: "Anything on the internet read aloud." });
   await expect(heading).toBeVisible();
   await expect(heading).toHaveText("Anything on the internet read aloud.");
+  const line = heading.getByText("read aloud.", { exact: true });
+  await expect(line).toHaveCSS("background-image", "none");
+  await expect(line).toHaveCSS("font-style", "normal");
+  await expect(line).toHaveCSS("font-family", await heading.evaluate((node) => getComputedStyle(node).fontFamily));
   await expect(
     hero.getByRole("heading", {
       level: 2,

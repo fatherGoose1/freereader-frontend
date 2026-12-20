@@ -23,6 +23,7 @@ async function setupReader(page: Page) {
   await page.route("**/api/reader-usage**", (route) => route.fulfill({ json: { plan: "free" } }));
   await page.route("**/api/v1/freereader/usage/**", (route) => route.fulfill({ json: {} }));
   await page.route("**/api/telemetry", (route) => route.fulfill({ status: 202, json: {} }));
+  await page.route("**/api/reader-feeds/inbox", (route) => route.fulfill({ json: { sources: [], items: [] } }));
   await page.goto("/reader/audiobooks");
 }
 
@@ -142,6 +143,7 @@ test("Dropbox chooser imports multiple files, reports partial failures, and hand
   await dialog.getByRole("button", { name: "Done" }).click();
   await page.getByLabel("Folders", { exact: true }).getByRole("button", { name: /Dropbox/ }).click();
   await expect(page.locator("article").filter({ hasText: "Cloud Notes" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Notifications/ })).toHaveAccessibleName("Notifications");
 
   await page.getByLabel("Add to your library").getByRole("button", { name: /Dropbox/ }).click();
   const reopen = page.getByRole("dialog", { name: "Dropbox" });
