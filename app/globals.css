@@ -13,6 +13,7 @@
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --sans: "Avenir Next", Avenir, "Helvetica Neue", Helvetica, Arial, sans-serif;
   --ui: "DM Sans Variable", var(--sans);
+  --site-header-height: 73px;
   --listening-blue: linear-gradient(118deg, #376cf2, #5351e7 85%);
   --listening-shadow: inset 0 1px 0 #ffffff47, 0 2px 4px #17257120, 0 7px 20px #3a58ee30;
   --shadow-sm: 0 1px 2px rgba(32, 38, 51, .04), 0 6px 18px rgba(32, 38, 51, .04);
@@ -66,7 +67,7 @@ button, textarea, input, select { font: inherit; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 72px;
+  min-height: calc(var(--site-header-height) - 1px); /* Allow for the header's bottom border. */
 }
 .brand {
   display: inline-flex;
@@ -558,7 +559,7 @@ footer .brand { color: var(--ink); }
 
 @media (max-width: 760px) {
   .wrap { width: min(100% - 32px, 580px); }
-  .site-header nav { min-height: 64px; }
+  :root { --site-header-height: 65px; }
   .links { order: 3; width: 100%; flex-wrap: wrap; justify-content: center; gap: 8px 20px; }
   .section { padding: 90px 0; }
   h1 { font-size: clamp(50px, 15vw, 70px); }

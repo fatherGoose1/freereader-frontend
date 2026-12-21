@@ -78,6 +78,9 @@ test("landing hero presents the reading hub, flowing light field, and primary ac
   await expectNoOverflow();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await expectNoOverflow();
+  const headerHeight = await page.locator(".site-header").evaluate((header) => header.getBoundingClientRect().height);
+  const heroHeight = await hero.evaluate((section) => section.getBoundingClientRect().height);
+  expect(headerHeight + heroHeight).toBeCloseTo(page.viewportSize()!.height, 0);
 });
 
 test("reduced motion renders a calm static waveform", async ({ page }) => {

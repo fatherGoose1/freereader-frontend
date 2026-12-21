@@ -177,6 +177,12 @@
 .stats strong { color: var(--ink); font-weight: 680; font-size: 1.12em; letter-spacing: -.025em; }
 .stats svg { margin-right: 4px; }
 
+@media (min-width: 761px) {
+  .wrap {
+    min-height: calc(100dvh - var(--site-header-height));
+    align-content: center;
+  }
+}
 @media (min-width: 641px) and (max-height: 810px) {
   .wrap { padding-block: 32px 26px; }
   .copy h1 { font-size: min(5.2vw, 63px); }
