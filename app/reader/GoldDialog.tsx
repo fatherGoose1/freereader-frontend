@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabaseClient } from "./supabase";
 import { fetchPlanPrice, startCheckout, type PlanPrice } from "./billing";
+import { rememberPaywall, trackPaywall, type Paywall } from "./paywall";
+import { AUTH_PAYWALL_KEY } from "./goldOffer";
 import {
   dailySignupCount,
   enhancedPerMonthLabel,
@@ -18,7 +20,8 @@ import ReaderIcon from "./ReaderIcon";
 import OAuthButton from "./OAuthButton";
 import styles from "./reader.module.css";
 
-export default function GoldDialog({ session, onClose, initialInterval = "yearly", initialError = "", onChristmasTrial, showTrial = true }: {
+export default function GoldDialog({ session, wall, onClose, initialInterval = "yearly", initialError = "", onChristmasTrial, showTrial = true }: {
+  wall: Paywall;
   session: Session | null; onClose: () => void; initialInterval?: EnhancedInterval; initialError?: string;
   onChristmasTrial?: () => void; showTrial?: boolean;
 }) {
@@ -30,6 +33,26 @@ export default function GoldDialog({ session, onClose, initialInterval = "yearly
   const [priceErrors, setPriceErrors] = useState<Partial<Record<EnhancedInterval, boolean>>>({});
   const price = prices[interval];
   const trialLabel = onChristmasTrial ? "1-month free trial" : `${ENHANCED_TRIAL_DAYS}-day free trial`;
+  const viewed = useRef(false);
+  const failedPrices = useRef(new Set<EnhancedInterval>());
+
+  useEffect(() => {
+    if (viewed.current) return;
+    viewed.current = true;
+    trackPaywall(wall, "paywall_viewed", ENHANCED_PLANS[initialInterval]);
+  }, [wall, initialInterval]);
+
+  useEffect(() => {
+    if (!priceErrors[interval] || failedPrices.current.has(interval)) return;
+    failedPrices.current.add(interval);
+    trackPaywall(wall, "pricing_failed", ENHANCED_PLANS[interval]);
+  }, [wall, interval, priceErrors]);
+
+  function choose(next: EnhancedInterval) {
+    if (interval === next) return;
+    trackPaywall(wall, "paywall_plan_selected", ENHANCED_PLANS[next]);
+    setInterval(next);
+  }
 
   useEffect(() => {
     let timer = 0;
@@ -63,20 +86,26 @@ export default function GoldDialog({ session, onClose, initialInterval = "yearly
   }, []);
 
   async function subscribe(provider: "google" | "apple" = "google") {
-    if (!price) return;
+    if (!price || busy) return;
+    const plan = ENHANCED_PLANS[interval];
+    trackPaywall(wall, interval === "yearly" && showTrial ? "start_trial" : "purchase", plan);
     if (interval === "yearly" && onChristmasTrial) return onChristmasTrial();
     setBusy(true);
     setError("");
+    let checkingOut = false;
     try {
       const supabase = supabaseClient();
       if (!supabase) throw new Error("Sign-in is unavailable right now.");
       const { data } = await supabase.auth.getSession();
       if (session ?? data.session) {
         const token = (session ?? data.session)!.access_token;
-        window.location.assign(await startCheckout(token, ENHANCED_PLANS[interval]));
+        checkingOut = true;
+        window.location.assign(await startCheckout(token, plan, wall));
         return;
       }
       // Remember the chosen interval so checkout resumes after the OAuth round trip.
+      trackPaywall(wall, "sign_in_required", plan);
+      rememberPaywall(wall, plan, "auth");
       let redirectTo = `${window.location.origin}/reader/audiobooks`;
       try { sessionStorage.setItem("freereaderUpgradePlan", ENHANCED_PLANS[interval]); }
       catch { redirectTo += `?upgrade=${ENHANCED_PLANS[interval]}`; }
@@ -86,7 +115,11 @@ export default function GoldDialog({ session, onClose, initialInterval = "yearly
       });
       if (signInError) throw signInError;
     } catch (reason) {
-      try { sessionStorage.removeItem("freereaderUpgradePlan"); } catch { /* unavailable */ }
+      if (!checkingOut) trackPaywall(wall, "sign_in_failed", plan);
+      try {
+        sessionStorage.removeItem("freereaderUpgradePlan");
+        sessionStorage.removeItem(AUTH_PAYWALL_KEY);
+      } catch { /* unavailable */ }
       setError(reason instanceof Error && reason.message === "Sign-in is unavailable right now."
         ? reason.message : reason instanceof Error && reason.message === "manage_apple_subscription"
           ? "Your Gold subscription is managed through Apple. Manage it in iPhone Settings → Subscriptions."
@@ -120,8 +153,8 @@ export default function GoldDialog({ session, onClose, initialInterval = "yearly
         </ul>
 
         <div className={styles.goldToggle} role="group" aria-label="Billing interval">
-          <button type="button" aria-pressed={interval === "yearly"} onClick={() => setInterval("yearly")}>Yearly {showTrial && <small>{trialLabel}</small>}</button>
-          <button type="button" aria-pressed={interval === "monthly"} onClick={() => setInterval("monthly")}>Monthly</button>
+          <button type="button" aria-pressed={interval === "yearly"} onClick={() => choose("yearly")}>Yearly {showTrial && <small>{trialLabel}</small>}</button>
+          <button type="button" aria-pressed={interval === "monthly"} onClick={() => choose("monthly")}>Monthly</button>
         </div>
 
         <div className={styles.goldPrice}>

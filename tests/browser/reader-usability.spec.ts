@@ -146,6 +146,43 @@ test("an existing Apple account with a private email uses its iOS identity for s
   await expect(page.getByText("hidden@privaterelay.appleid.com")).toHaveCount(0);
 });
 
+test("web paywall tracks one view per opening, dismissals, attempts and Stripe returns", async ({ page }) => {
+  const events = new Map<string, { event_name: string; properties: Record<string, string>; installation_id: string }>();
+  await page.route("**/api/telemetry", route => {
+    for (const event of route.request().postDataJSON().events) events.set(event.event_id, event);
+    return route.fulfill({ status: 202, json: {} });
+  });
+  const actions = () => [...events.values()].filter(e => e.properties.paywall_id).map(e => e.properties.action ?? e.event_name);
+  await signInFreeReader(page, false);
+  const dialog = page.getByRole("dialog", { name: "Upgrade to FreeReader Gold" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: /Monthly/ }).click();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("button", { name: "Get FreeReader Gold", exact: true }).first().click();
+  await dialog.getByRole("button", { name: /Monthly/ }).click();
+  const checkouts: Array<{ plan: string; paywall: { installation_id: string; paywall_id: string; trigger: string } }> = [];
+  await page.route("**/api/billing/checkout", route => {
+    checkouts.push(route.request().postDataJSON());
+    return checkouts.length === 1 ? route.fulfill({ status: 502, json: {} })
+      : route.fulfill({ json: { url: "https://checkout.stripe.com/c/pay/web" } });
+  });
+  await page.route("https://checkout.stripe.com/**", route => route.fulfill({ body: "Checkout" }));
+  const buy = dialog.getByRole("button", { name: "Get FreeReader Gold" });
+  await buy.click();
+  await expect(dialog.getByRole("alert")).toContainText("Couldn't open checkout");
+  await buy.click();
+  await page.waitForURL("https://checkout.stripe.com/c/pay/web");
+  await page.goto("/reader/audiobooks?checkout=cancelled");
+  await expect.poll(actions, { timeout: 10000 }).toEqual(["paywall_viewed", "paywall_plan_selected", "dismiss",
+    "paywall_viewed", "paywall_plan_selected", "purchase", "checkout_failed", "purchase", "checkout_viewed", "checkout_cancelled"]);
+  const views = [...events.values()].filter(e => e.event_name === "paywall_viewed");
+  expect(views[0].properties.trigger).toBe("first_login");
+  expect(views[1].properties.paywall_id).not.toBe(views[0].properties.paywall_id);
+  expect(checkouts[1]).toMatchObject({ plan: "gold_monthly", paywall: { trigger: "library_upgrade_button",
+    installation_id: views[1].installation_id, paywall_id: views[1].properties.paywall_id } });
+});
+
 test("Apple sign-in preserves the selected Gold checkout interval", async ({ page }) => {
   const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (!supabase) test.skip(true, "Supabase frontend URL is needed for browser auth simulation");
@@ -160,6 +197,20 @@ test("Apple sign-in preserves the selected Gold checkout interval", async ({ pag
   expect(new URL((await authorize).url()).searchParams.get("provider")).toBe("apple");
   await page.goto("/reader/chrome-connect");
   expect(await page.evaluate(() => sessionStorage.getItem("freereaderUpgradePlan"))).toBe("gold_monthly");
+  const wall = await page.evaluate(() => JSON.parse(sessionStorage.getItem("freereaderAuthPaywall")!));
+  expect(wall).toMatchObject({ trigger: "checkout_retry", plan: "gold_monthly" });
+  await page.route("**/api/billing/checkout", route => route.fulfill({ status: 502, json: {} }));
+  const checkout = page.waitForRequest("**/api/billing/checkout");
+  await page.route("**/api/reader-usage**", route => route.fulfill({ json: { plan: "free" } }));
+  await page.evaluate((storageKey) => {
+    const user = { id: "77777777-7777-4777-8777-777777777777", aud: "authenticated", role: "authenticated",
+      app_metadata: { provider: "apple" }, user_metadata: {}, created_at: new Date().toISOString() };
+    localStorage.setItem(storageKey, JSON.stringify({ user, access_token: "test-token", refresh_token: "test-refresh",
+      token_type: "bearer", expires_at: Math.floor(Date.now() / 1000) + 3600 }));
+  }, `sb-${new URL(supabase!).hostname.split(".")[0]}-auth-token`);
+  await page.goto("/reader/audiobooks");
+  expect((await checkout).postDataJSON()).toMatchObject({ plan: "gold_monthly",
+    paywall: { paywall_id: wall.paywall_id, trigger: wall.trigger } });
 });
 
 test("email signup stays signed out until the confirmation code is verified", async ({ page }) => {
@@ -299,8 +350,9 @@ test("an opted-in free account does not see Gold upgrade prompts", async ({ page
 test("the Brevo email link automatically opens the signed-in account's discount checkout", async ({ page }) => {
   await signInFreeReader(page, true);
   let requests = 0;
-  await page.route("**/api/v1/freereader/billing/gold-offer-checkout", (route) => {
+  await page.route("**/api/billing/gold-offer-checkout", (route) => {
     expect(route.request().headers().authorization).toBe("Bearer free-offer-token");
+    expect(route.request().postDataJSON().paywall.trigger).toBe("gold50");
     expect(route.request().method()).toBe("POST");
     requests += 1;
     return route.fulfill({ status: 200, json: { url: "https://checkout.stripe.com/c/pay/gold50" } });
@@ -336,7 +388,7 @@ test("an ineligible email link explains the rejection without opening full-price
   await signInFreeReader(page, false);
   let regularCheckouts = 0;
   await page.route("**/api/billing/checkout", (route) => { regularCheckouts += 1; return route.abort(); });
-  await page.route("**/api/v1/freereader/billing/gold-offer-checkout", (route) => route.fulfill({ status: 403,
+  await page.route("**/api/billing/gold-offer-checkout", (route) => route.fulfill({ status: 403,
     json: { error: "gold_offer_ineligible" } }));
   await page.goto("/reader/audiobooks?offer=gold50");
   const dialog = page.getByRole("dialog", { name: "Your 50% off Gold offer" });

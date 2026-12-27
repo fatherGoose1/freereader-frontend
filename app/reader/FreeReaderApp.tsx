@@ -48,8 +48,9 @@ import { deleteScan, downloadScanPdf } from "./scanClient";
 import { fetchUsage, linkInstallation, optInToGoldOffer } from "./usage";
 import { ENHANCED_FEATURES, ENHANCED_PLANS, ENHANCED_TIER_NAME, ENHANCED_TRIAL_DAYS, isEnhancedPlan, type EnhancedInterval } from "./enhanced";
 import { startCheckout, startGoldOfferCheckout, startSignupOfferCheckout, startChristmasOfferCheckout } from "./billing";
-import { GOLD_OFFER_RETURN_KEY } from "./goldOffer";
+import { AUTH_PAYWALL_KEY, GOLD_OFFER_RETURN_KEY } from "./goldOffer";
 import GoldDialog from "./GoldDialog";
+import { newPaywall, rememberPaywall, resumePaywall, trackCheckoutReturn, trackPaywall, type Paywall, type PaywallTrigger } from "./paywall";
 import ChristmasOfferBanner from "./ChristmasOfferBanner";
 import { christmasOfferLive } from "./christmasOffer";
 import { useChristmasOfferLive } from "./useChristmasOfferLive";
@@ -532,7 +533,18 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   const [phononCatalog, setPhononCatalog] = useState<PhononCatalog | null>(null);
   const [goldCatalog, setGoldCatalog] = useState<PhononCatalogVoice[] | null>(null);
   const [goldCatalogError, setGoldCatalogError] = useState(false);
-  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [upgradeWall, setUpgradeWall] = useState<Paywall | null>(null);
+  const upgradeOpen = !!upgradeWall;
+  function openUpgrade(trigger: PaywallTrigger) {
+    if (managed || recoveringPassword) return;
+    const wall = newPaywall(trigger);
+    setUpgradeWall(current => current ?? wall);
+  }
+  function dismissUpgrade() {
+    if (upgradeWall) trackPaywall(upgradeWall, "dismiss");
+    setUpgradeWall(null);
+    setUpgradeError("");
+  }
   const [redeemOpen, setRedeemOpen] = useState(false);
   const [redeemCode, setRedeemCode] = useState("");
   const [redeemInput, setRedeemInput] = useState("");
@@ -581,6 +593,8 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   const [goldOfferError, setGoldOfferError] = useState("");
   const [goldOfferAttempt, setGoldOfferAttempt] = useState(0);
   const goldOfferStarted = useRef(false);
+  const offerWall = useRef<Paywall | undefined>(undefined);
+  const resumingCheckout = useRef(false);
   const enhanced = isEnhancedPlan(plan);
   const localRevisionRef = useRef(0);
   const syncRunning = useRef(false);
@@ -846,6 +860,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
 
   useEffect(() => {
     if (isPasswordRecoveryUrl(new URL(window.location.href)) || suppressPromotions) return;
+    if (!managed) trackCheckoutReturn(new URL(window.location.href).searchParams.get("checkout"));
     let returning: string | null = null;
     try {
       returning = sessionStorage.getItem(GOLD_OFFER_RETURN_KEY);
@@ -860,13 +875,24 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       setMessage("The Christmas trial offer has ended.");
       return;
     }
-    if (!managed && (offer === "gold50" || offer === "gold25" || offer === "christmas")) setGoldOfferActive(offer);
+    if (!managed && (offer === "gold50" || offer === "gold25" || offer === "christmas")) {
+      if (returning) offerWall.current = resumePaywall("gold_yearly");
+      setGoldOfferActive(offer);
+    }
   }, [managed, suppressPromotions]);
 
   useEffect(() => {
     if (!goldOfferActive || !authReady || managed || suppressPromotions || goldOfferStarted.current) return;
     goldOfferStarted.current = true;
+    if (!offerWall.current) {
+      offerWall.current = newPaywall(goldOfferActive);
+      trackPaywall(offerWall.current, "paywall_viewed", "gold_yearly");
+      trackPaywall(offerWall.current, goldOfferActive === "christmas" ? "start_trial" : "purchase", "gold_yearly");
+    }
+    const wall = offerWall.current;
     if (!session) {
+      trackPaywall(wall, "sign_in_required", "gold_yearly");
+      rememberPaywall(wall, "gold_yearly", "auth");
       if (goldOfferActive === "gold25" || goldOfferActive === "christmas") {
         // The signup may have used email/password, Google or Apple. Let the
         // reader choose the original identity instead of forcing Google OAuth.
@@ -875,25 +901,28 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
         return;
       }
       const supabase = supabaseClient();
-      if (!supabase) { setGoldOfferError("Sign-in is unavailable. Please try again later."); return; }
+      if (!supabase) { trackPaywall(wall, "sign_in_failed"); setGoldOfferError("Sign-in is unavailable. Please try again later."); return; }
       try { sessionStorage.setItem(GOLD_OFFER_RETURN_KEY, goldOfferActive); }
-      catch { setGoldOfferError("Browser storage is unavailable. Please enable it to use your offer."); return; }
+      catch { trackPaywall(wall, "sign_in_failed"); setGoldOfferError("Browser storage is unavailable. Please enable it to use your offer."); return; }
       void supabase.auth.signInWithOAuth({
         provider: "google",
         options: { redirectTo: `${window.location.origin}/reader/audiobooks` },
       }).then(({ error }) => {
         if (error) {
           try { sessionStorage.removeItem(GOLD_OFFER_RETURN_KEY); } catch { /* Storage may be unavailable. */ }
+          trackPaywall(wall, "sign_in_failed");
           setGoldOfferError("Google sign-in didn't start. Please try again.");
         }
       }).catch(() => {
         try { sessionStorage.removeItem(GOLD_OFFER_RETURN_KEY); } catch { /* Storage may be unavailable. */ }
+        trackPaywall(wall, "sign_in_failed");
         setGoldOfferError("Google sign-in didn't start. Please try again.");
       });
       return;
     }
+    try { sessionStorage.removeItem(AUTH_PAYWALL_KEY); } catch { /* Storage may be unavailable. */ }
     void (goldOfferActive === "christmas" ? startChristmasOfferCheckout :
-      goldOfferActive === "gold25" ? startSignupOfferCheckout : startGoldOfferCheckout)(session.access_token)
+      goldOfferActive === "gold25" ? startSignupOfferCheckout : startGoldOfferCheckout)(session.access_token, wall)
       .then((url) => window.location.assign(url))
       .catch((error) => setGoldOfferError(error instanceof Error && error.message === "gold_offer_expired"
         ? "This offer has ended."
@@ -905,7 +934,12 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
 
   function leaveGoldOffer() {
     goldOfferStarted.current = false;
-    try { sessionStorage.removeItem(GOLD_OFFER_RETURN_KEY); } catch { /* Storage may be unavailable. */ }
+    if (offerWall.current) trackPaywall(offerWall.current, "dismiss");
+    offerWall.current = undefined;
+    try {
+      sessionStorage.removeItem(AUTH_PAYWALL_KEY);
+      sessionStorage.removeItem(GOLD_OFFER_RETURN_KEY);
+    } catch { /* Storage may be unavailable. */ }
     const url = new URL(window.location.href);
     url.searchParams.delete("offer");
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
@@ -982,7 +1016,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       setBillingSource("license");
       setUsageOwner(current.user.id);
       setPlanReady(true);
-      setUpgradeOpen(false);
+      setUpgradeWall(null);
       setLoginOpen(false);
       clearPendingLicense();
       setRedeemCode("");
@@ -1019,7 +1053,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   }, [redeemCode, managed, authReady, session, planReady, usageOwner, enhanced, claimLicense]);
 
   useEffect(() => {
-    if (!showUpgradePrompts || !session || suppressPromotions) return;
+    if (!showUpgradePrompts || !session || suppressPromotions || resumingCheckout.current) return;
     let queued: string | null = null;
     try { queued = sessionStorage.getItem("freereaderUpgradePlan"); } catch { /* unavailable */ }
     if (isEnhancedPlan(queued)) return;
@@ -1029,7 +1063,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       localStorage.setItem(key, "shown");
     } catch { /* A private session can still dismiss the modal. */ }
     setLoginOpen(false);
-    setUpgradeOpen(true);
+    openUpgrade("first_login");
   }, [showUpgradePrompts, session?.user.id, suppressPromotions]);
 
   // The server catalog is shared with iOS; fetch it whenever the voice picker
@@ -1078,12 +1112,15 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     }
     const interval = queued === ENHANCED_PLANS.monthly ? "monthly" : "yearly";
-    void startCheckout(session.access_token, queued)
+    const wall = resumePaywall(queued);
+    resumingCheckout.current = true;
+    void startCheckout(session.access_token, queued, wall)
       .then((url) => window.location.assign(url))
       .catch(() => {
+        resumingCheckout.current = false;
         setUpgradeInterval(interval);
         setUpgradeError("Couldn't open checkout. Please try again.");
-        setUpgradeOpen(true);
+        openUpgrade("checkout_retry");
       });
   }, [managed, session, suppressPromotions]);
 
@@ -1093,9 +1130,11 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     try { queued = sessionStorage.getItem("freereaderUpgradePlan"); } catch { /* unavailable */ }
     if (!isEnhancedPlan(queued)) return;
     try { sessionStorage.removeItem("freereaderUpgradePlan"); } catch { /* unavailable */ }
+    const wall = resumePaywall(queued);
+    if (wall) trackPaywall(wall, "sign_in_failed", queued);
     setUpgradeInterval(queued === ENHANCED_PLANS.monthly ? "monthly" : "yearly");
     setUpgradeError("Sign-in didn't finish. Sign in and try again.");
-    setUpgradeOpen(true);
+    openUpgrade("checkout_retry");
   }, [managed, authReady, session, suppressPromotions]);
 
   useEffect(() => {
@@ -1774,6 +1813,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     const name = provider === "apple" ? "Apple" : "Google";
     const supabase = supabaseClient();
     if (!supabase) {
+      if (offerWall.current) trackPaywall(offerWall.current, "sign_in_failed");
       setLoginError(`${name} sign-in is unavailable right now.`);
       setMessage(`${name} sign-in is unavailable right now.`);
       return;
@@ -1787,6 +1827,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
         sessionStorage.setItem(PENDING_FEED, JSON.stringify({ address: guestFeed, expires: Date.now() + 300_000 }));
       } else sessionStorage.removeItem(PENDING_FEED);
     } catch {
+      if (offerWall.current) trackPaywall(offerWall.current, "sign_in_failed");
       setLoginError("Browser storage is unavailable. Please enable it to complete sign-in.");
       return;
     }
@@ -1797,6 +1838,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       });
       if (error) throw error;
     } catch {
+      if (offerWall.current) trackPaywall(offerWall.current, "sign_in_failed");
       if (goldOfferActive === "gold25" || goldOfferActive === "christmas") try { sessionStorage.removeItem(GOLD_OFFER_RETURN_KEY); } catch { /* Storage may be unavailable. */ }
       try { sessionStorage.removeItem(GOLD_OFFER_PENDING_KEY); } catch { /* Storage may be unavailable. */ }
       setLoginError(`${name} sign-in didn't start. Try again.`);
@@ -1807,7 +1849,8 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   const christmasEligible = christmasLive && !managed && !suppressPromotions && !goldOfferActive && !redeemCode && authReady && planReady &&
     (!session || (usageOwner === session.user.id && plan === "free" && usage?.christmas_trial_eligible === true));
   function claimChristmasTrial() {
-    setUpgradeOpen(false);
+    if (upgradeWall) offerWall.current = upgradeWall;
+    setUpgradeWall(null);
     setGoldOfferActive("christmas");
   }
   const christmasBanner = christmasEligible && !initialBook && <ChristmasOfferBanner onClaim={claimChristmasTrial} />;
@@ -1826,7 +1869,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
         </ul>
       </div>
       <div className={styles.accountNoticeActions}>
-        <button type="button" onClick={() => setUpgradeOpen(true)}>See Gold plans <ReaderIcon name="arrow" /></button>
+        <button type="button" onClick={() => openUpgrade("upgrade_banner")}>See Gold plans <ReaderIcon name="arrow" /></button>
       </div>
       <button type="button" className={styles.accountNoticeDismiss} aria-label="Dismiss upgrade reminder" onClick={() => {
         setAccountNoticeDismissed(true);
@@ -1837,16 +1880,16 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   const accountButton = !managed && session && <ReaderAccountMenu session={session} plan={plan} billingSource={billingSource}
     usage={usageOwner === session.user.id ? usage : null}
     showUpgrade={showUpgradePrompts}
-    onUpgrade={() => setUpgradeOpen(true)} onRedeem={() => { setRedeemError(""); setRedeemInput(""); setRedeemOpen(true); }}
+    onUpgrade={() => openUpgrade("account_upgrade_button")} onRedeem={() => { setRedeemError(""); setRedeemInput(""); setRedeemOpen(true); }}
     onSignOut={() => void signOut()} />;
   const upgradeFab = showUpgradePrompts && !upgradeOpen && (
-    <button type="button" className={styles.upgradeFab} aria-label={`Upgrade to ${ENHANCED_TIER_NAME}`} title={`Upgrade to ${ENHANCED_TIER_NAME}`} onClick={() => setUpgradeOpen(true)}>
+    <button type="button" className={styles.upgradeFab} aria-label={`Upgrade to ${ENHANCED_TIER_NAME}`} title={`Upgrade to ${ENHANCED_TIER_NAME}`} onClick={() => openUpgrade("floating_upgrade_button")}>
       <ReaderIcon name="crown" /><span>Upgrade</span>
     </button>
   );
-  const upgradeDialog = !recoveringPassword && upgradeOpen && <GoldDialog session={session} initialInterval={upgradeInterval} initialError={upgradeError}
+  const upgradeDialog = !managed && !recoveringPassword && upgradeWall && <GoldDialog wall={upgradeWall} session={session} initialInterval={upgradeInterval} initialError={upgradeError}
     onChristmasTrial={christmasEligible ? claimChristmasTrial : undefined} showTrial={usage?.christmas_trial_eligible !== false}
-    onClose={() => { setUpgradeOpen(false); setUpgradeError(""); }} />;
+    onClose={dismissUpgrade} />;
   const redeemDialog = redeemOpen && session && <div className={styles.modalBackdrop} onMouseDown={() => !redeemBusy && setRedeemOpen(false)}>
     <form className={`${styles.modal} ${styles.goldModal}`} role="dialog" aria-modal="true" aria-label="Redeem a code"
       onMouseDown={(event) => event.stopPropagation()} onSubmit={(event) => {
@@ -1876,6 +1919,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
         <p role="alert">{goldOfferError}</p>
         <button className={styles.primaryAction} type="button" onClick={() => {
           goldOfferStarted.current = false;
+          if (offerWall.current) trackPaywall(offerWall.current, christmasClaim ? "start_trial" : "purchase", "gold_yearly");
           setGoldOfferError("");
           setGoldOfferAttempt((attempt) => attempt + 1);
         }}>Try again</button>
@@ -1976,7 +2020,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     if (!dialog.contains(document.activeElement)) controls()[0]?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !busy && !coverBusy && !redeemBusy && !lmsBusy) {
-        if (upgradeOpen) setUpgradeOpen(false);
+        if (upgradeOpen) dismissUpgrade();
         else if (redeemOpen) setRedeemOpen(false);
         else if (signingInForFeeds) setLoginOpen(false);
         else { setPanel(panel === "voicePicker" ? "voice" : null); setOrganizingBook(null); }
@@ -2525,7 +2569,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
         if (bufferedSeconds >= 30) return;
       } catch (error) {
         if (error instanceof Error && error.message === "daily_audio_limit_reached") {
-          setUpgradeOpen(true);
+          openUpgrade("daily_listening_limit_reached");
           setMessage("You've used your 1 hour of free audio today. Upgrade for unlimited audio.");
           if (session) void fetchUsage(session.access_token).then(setUsage).catch(() => {});
         }
@@ -2671,7 +2715,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       if (!isCurrent()) return;
       pausePlayback();
       if (error instanceof Error && error.message === "daily_audio_limit_reached") {
-        setUpgradeOpen(true);
+        openUpgrade("daily_listening_limit_reached");
         setMessage("You've used your 1 hour of free audio today. Upgrade for unlimited audio.");
         void fetchUsage(session!.access_token).then(setUsage).catch(() => {});
       } else if (error instanceof Error && error.message === "sign_in_required") setLoginOpen(true);
@@ -3140,7 +3184,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
                 </div>
                 <div className={styles.textSizing} role="group" aria-label={showNative && selected.format === "pdf" ? "PDF zoom" : "Text size"}><button aria-label={showNative && selected.format === "pdf" ? "Zoom out" : "Decrease text size"} disabled={textSize <= 16} onClick={() => changePreferences((current) => ({ ...current, textSize: Math.max(16, current.textSize - 2) }))}>A−</button><button aria-label={showNative && selected.format === "pdf" ? "Zoom in" : "Increase text size"} disabled={textSize >= 28} onClick={() => changePreferences((current) => ({ ...current, textSize: Math.min(28, current.textSize + 2) }))}>A+</button></div>
                 {!managed && <div className={styles.mobileSupportActions}>
-                  {showUpgradePrompts && <button type="button" className={styles.mobileUpgrade} aria-label={`Upgrade to ${ENHANCED_TIER_NAME}`} title={`Upgrade to ${ENHANCED_TIER_NAME}`} onClick={() => setUpgradeOpen(true)}><ReaderIcon name="crown" /></button>}
+                  {showUpgradePrompts && <button type="button" className={styles.mobileUpgrade} aria-label={`Upgrade to ${ENHANCED_TIER_NAME}`} title={`Upgrade to ${ENHANCED_TIER_NAME}`} onClick={() => openUpgrade("reader_upgrade_button")}><ReaderIcon name="crown" /></button>}
                   <button type="button" className={styles.mobileSupportButton} aria-label="Contact support" title="Contact support" onClick={(event) => window.dispatchEvent(new CustomEvent("freereader:open-support", { detail: { trigger: event.currentTarget } }))}>?</button>
                 </div>}
               </div>
@@ -3256,9 +3300,9 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
           session={session} clones={phononCatalog} catalog={goldCatalog} catalogError={goldCatalogError}
           onSelect={(selectedVoice) => { changeDefaultVoice(narrationLanguage, selectedVoice); setPanel("voice"); }}
           onClone={() => { pausePlayback(); setPanel("clone"); }}
-          onUpgrade={() => setUpgradeOpen(true)} onClose={() => setPanel("voice")} />}
+          onUpgrade={() => openUpgrade("premium_voice_selected")} onClose={() => setPanel("voice")} />}
         {panel === "clone" && <PhononDialog session={session} onClose={() => setPanel("voicePicker")}
-          onUpgrade={() => { setPanel("voicePicker"); setUpgradeOpen(true); }} onSignIn={() => { setPanel(null); void signIn(); }}
+          onUpgrade={() => { setPanel("voicePicker"); openUpgrade("voice_cloning_selected"); }} onSignIn={() => { setPanel(null); void signIn(); }}
           onSelect={(selectedVoice) => changeDefaultVoice("en", selectedVoice)}
           onDelete={(id) => {
             const removed = phononVoiceRef(id);
@@ -3408,7 +3452,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
             </div>
             <span className={styles.storageBadge}><span className={styles.localDot} />{enhanced ? `${ENHANCED_TIER_NAME} audio on` : "Listening for free"}</span>
             <div className={styles.sidebarActions}>
-              {showUpgradePrompts && <button type="button" className={styles.librarySignIn} onClick={() => setUpgradeOpen(true)}>Get {ENHANCED_TIER_NAME}</button>}
+              {showUpgradePrompts && <button type="button" className={styles.librarySignIn} onClick={() => openUpgrade("library_upgrade_button")}>Get {ENHANCED_TIER_NAME}</button>}
               {authReady && !session && <button type="button" className={styles.librarySignIn} onClick={() => void signIn()}>Sign in</button>}
               {accountButton}
             </div>

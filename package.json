@@ -24,7 +24,7 @@
     "jscanify": "^1.4.3",
     "jszip": "^3.10.2",
     "mammoth": "^1.12.2",
-    "next": "^16.2.10",
+    "next": "^16.4.6",
     "onnxruntime-web": "1.29.0",
     "pdfjs-dist": "4.8.69",
     "posthog-js": "^1.427.2",

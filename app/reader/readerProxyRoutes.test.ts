@@ -29,6 +29,23 @@ test("same-origin Gold price and checkout proxy to the configured backend", asyn
   assert.equal(fetch.mock.callCount(), 2);
 });
 
+test("checkout proxies carry only anonymous paywall attribution plus the requested standard plan", async (t) => {
+  const paywall = { installation_id: crypto.randomUUID(), session_id: crypto.randomUUID(),
+    paywall_id: crypto.randomUUID(), trigger: "first_login" };
+  const requests: unknown[] = [];
+  t.mock.method(globalThis, "fetch", async (_: RequestInfo | URL, init?: RequestInit) => {
+    requests.push(JSON.parse(String(init?.body)));
+    return Response.json({ url: "https://checkout.stripe.com/c/pay/gold" });
+  });
+  for (const action of ["checkout", "signup-offer-checkout"]) {
+    await billingAction(new Request(`http://localhost/api/billing/${action}`, { method: "POST",
+      headers: { Authorization: "Bearer account-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ plan: "gold_yearly", coupon: "ignored", paywall: { ...paywall, email: "ignored", conversion_action: "fake" } }),
+    }), { params: Promise.resolve({ action }) });
+  }
+  assert.deepEqual(requests, [{ plan: "gold_yearly", paywall }, { paywall }]);
+});
+
 test("the signup offer proxy forwards only the authenticated request", async (t) => {
   const fetch = t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
     assert.match(String(url), /\/billing\/signup-offer-checkout$/);

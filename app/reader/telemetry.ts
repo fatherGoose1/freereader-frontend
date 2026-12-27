@@ -36,6 +36,10 @@ const TRANSMITTED_EVENTS = new Set([
   "drive_sync_failed",
   "drive_file_updated",
   "playback_first_started",
+  "paywall_viewed",
+  "paywall_plan_selected",
+  "paywall_action_selected",
+  "checkout_viewed",
   "script_imported",
   "voice_cloned",
   "voiceover_exported",
@@ -194,7 +198,8 @@ async function flush() {
     }
     if (response.status === 202) {
       const sent = new Set(batch.map((event) => event.event_id));
-      events = events.filter((event) => !sent.has(event.event_id));
+      // A plan selection or checkout can be queued while a view is in flight.
+      events = queue().filter((event) => !sent.has(event.event_id));
       saveQueue(events);
       continue;
     }
@@ -202,7 +207,8 @@ async function flush() {
       const payload = await response.json().catch(() => null) as { field?: string } | null;
       const index = payload?.field?.match(/^events\[(\d+)\]/)?.[1];
       const drop = index !== undefined ? Number(index) : 0;
-      events = events.filter((_, position) => position !== drop);
+      const rejected = batch[drop] ?? batch[0];
+      events = queue().filter((event) => event.event_id !== rejected.event_id);
       saveQueue(events);
       continue;
     }

@@ -6,7 +6,7 @@ import EmailAuthForm from "../reader/EmailAuthForm";
 import { isPasswordRecoveryUrl, recoveryReturnPath, rememberRecoveryCompletion, takeRecoveryCompletion } from "../reader/passwordRecovery";
 import { passwordRecoveryClient, RECOVERY_STORAGE_KEY } from "../reader/recoveryClient";
 import { supabaseClient } from "../reader/supabase";
-import { GOLD_OFFER_RETURN_KEY } from "../reader/goldOffer";
+import { AUTH_PAYWALL_KEY, GOLD_OFFER_RETURN_KEY } from "../reader/goldOffer";
 import styles from "../reader/reader.module.css";
 
 const RecoveryContext = createContext({ active: false, suppressPromotions: false });
@@ -28,7 +28,7 @@ export default function PasswordRecovery({ children }: { children: ReactNode }) 
     }
     setSuppressPromotions(true);
     try {
-      for (const key of ["freereaderUpgradePlan", GOLD_OFFER_RETURN_KEY, "freereader-gold-offer-opt-in-pending"]) sessionStorage.removeItem(key);
+      for (const key of ["freereaderUpgradePlan", AUTH_PAYWALL_KEY, GOLD_OFFER_RETURN_KEY, "freereader-gold-offer-opt-in-pending"]) sessionStorage.removeItem(key);
     } catch { /* Storage may be unavailable. */ }
     returnTo.current = recoveryReturnPath(url);
     if (url.searchParams.get("recovery") === "signin") { setStage("signin"); return; }

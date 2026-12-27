@@ -1,5 +1,5 @@
-import { recordTelemetry } from "./telemetry";
-import { isEnhancedPlan, type EnhancedPlanId } from "./enhanced";
+import type { EnhancedPlanId } from "./enhanced";
+import { checkoutAttribution, rememberPaywall, trackPaywall, type Paywall } from "./paywall";
 
 // Pro and Premium were retired. Only the Gold intervals can be purchased.
 export type PaidPlan = EnhancedPlanId;
@@ -25,11 +25,15 @@ export async function fetchPlanPrice(plan: PaidPlan): Promise<PlanPrice> {
   return price as PlanPrice;
 }
 
-async function billingUrl(path: "checkout" | "portal" | "gold-offer-checkout" | "signup-offer-checkout" | "christmas-offer-checkout", token: string, plan?: PaidPlan): Promise<string> {
+type CheckoutPath = "checkout" | "gold-offer-checkout" | "signup-offer-checkout" | "christmas-offer-checkout";
+
+async function billingUrl(path: CheckoutPath | "portal", token: string, plan?: PaidPlan, wall?: Paywall): Promise<string> {
+  const paywall = wall && checkoutAttribution(wall);
+  const body = path === "checkout" ? { plan, paywall } : paywall ? { paywall } : undefined;
   const response = await fetch(`/api/billing/${path}`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${token}`, ...(path === "checkout" && plan ? { "Content-Type": "application/json" } : {}) },
-    ...(path === "checkout" && plan ? { body: JSON.stringify({ plan }) } : {}),
+    headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: JSON.stringify(body),
   });
   if (!response.ok) {
     if (path.endsWith("-offer-checkout")) throw new Error(response.status === 410 ? "gold_offer_expired" : response.status === 403 || response.status === 409 ? "gold_offer_ineligible" : "gold_offer_unavailable");
@@ -44,24 +48,42 @@ async function billingUrl(path: "checkout" | "portal" | "gold-offer-checkout" | 
   if (typeof data.url !== "string") throw new Error("checkout_unavailable");
   const url = new URL(data.url);
   if (url.protocol !== "https:" || !url.hostname.endsWith(".stripe.com")) throw new Error("checkout_unavailable");
-  if (path !== "portal") recordTelemetry("checkout_viewed", { plan: plan ?? "gold_monthly" }, isEnhancedPlan(plan) ? "audiobook" : "youtube_narration");
   return url.href;
 }
 
-export function startCheckout(token: string, plan: PaidPlan = "gold_monthly"): Promise<string> {
-  return billingUrl("checkout", token, plan);
+async function checkout(path: CheckoutPath, token: string, plan: PaidPlan, wall?: Paywall) {
+  try {
+    const url = await billingUrl(path, token, plan, wall);
+    if (wall) {
+      if (new URL(url).hostname === "billing.stripe.com") trackPaywall(wall, "manage_subscription", plan);
+      else {
+        rememberPaywall(wall, plan, "stripe");
+        trackPaywall(wall, "checkout_viewed", plan);
+      }
+    }
+    return url;
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "";
+    if (wall) trackPaywall(wall, reason === "manage_apple_subscription" ? "manage_subscription"
+      : reason === "gold_offer_ineligible" || reason === "gold_offer_expired" ? "offer_ineligible" : "checkout_failed", plan);
+    throw error;
+  }
 }
 
-export function startGoldOfferCheckout(token: string): Promise<string> {
-  return billingUrl("gold-offer-checkout", token, "gold_yearly");
+export function startCheckout(token: string, plan: PaidPlan = "gold_monthly", wall?: Paywall): Promise<string> {
+  return checkout("checkout", token, plan, wall);
 }
 
-export function startSignupOfferCheckout(token: string): Promise<string> {
-  return billingUrl("signup-offer-checkout", token, "gold_yearly");
+export function startGoldOfferCheckout(token: string, wall?: Paywall): Promise<string> {
+  return checkout("gold-offer-checkout", token, "gold_yearly", wall);
 }
 
-export function startChristmasOfferCheckout(token: string): Promise<string> {
-  return billingUrl("christmas-offer-checkout", token, "gold_yearly");
+export function startSignupOfferCheckout(token: string, wall?: Paywall): Promise<string> {
+  return checkout("signup-offer-checkout", token, "gold_yearly", wall);
+}
+
+export function startChristmasOfferCheckout(token: string, wall?: Paywall): Promise<string> {
+  return checkout("christmas-offer-checkout", token, "gold_yearly", wall);
 }
 
 export function manageSubscription(token: string): Promise<string> {

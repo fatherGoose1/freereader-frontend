@@ -80,6 +80,14 @@ membership revalidation on every mobile upload.
 
 ## Account sync
 
+Gold paywall analytics are available in Koko Analytics under **FreeReader → Web paywalls**.
+Deploy `koko-backend-gold` before the web reader so it accepts the web trigger and
+action enums and carries anonymous attribution through Stripe Checkout. The reader
+uses `/api/telemetry` and the existing `FREEREADER_TELEMETRY_INGEST_TOKEN`. Only
+signed Stripe events (`checkout.session.completed`, plus
+`checkout.session.async_payment_succeeded` for delayed payment methods) record
+conversions. A return to `?checkout=success` never records a purchase.
+
 Configure the browser with:
 
 ```bash
