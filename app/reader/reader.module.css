@@ -1349,6 +1349,8 @@
 .libraryMain .emptyLibrary h2 { margin: 14px 0 6px; color: var(--lib-text); font-size: clamp(22px, 1.8vw, 28px); letter-spacing: -.045em; text-wrap: balance; }
 .libraryMain .emptyLibrary p { margin: 0 auto; color: var(--lib-muted); font-size: 14px; line-height: 1.55; }
 .libraryMain .emptyLibrary > small { display: block; margin-top: 17px; color: var(--lib-faint); font-size: 11.5px; word-spacing: .18em; }
+.libraryMain .emptyLibrary.emptyLibraryBare { padding: clamp(28px, 5vh, 56px) 24px; }
+.libraryMain .emptyLibrary.emptyLibraryBare > button:not(.primaryAction) { margin-top: 0; }
 .libraryMain .emptyLibrary > svg { width: 28px; height: 28px; color: #8fa8e8; }
 .libraryMain .emptyLibrary > .listeningBook { display: block; margin: 0 auto; width: min(290px, 100%); height: auto; color: #869fff; }
 .libraryMain .emptyLibrary > button:not(.primaryAction) {

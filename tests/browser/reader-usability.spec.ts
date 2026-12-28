@@ -833,7 +833,8 @@ test("a Gold subscriber manages billing from the account circle in the library a
 });
 
 test("library entry points, search, sorting, and folders are usable", async ({ page }, testInfo) => {
-  await expect(page.getByRole("heading", { name: "Your listening feed starts here" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your listening feed starts here" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add something to listen to" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add content", exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("empty-library.png"), fullPage: true });
   await upload(page, "Zebra Notes");

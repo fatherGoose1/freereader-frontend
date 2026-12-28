@@ -112,7 +112,7 @@ test("the hero, library and reading view share a saved appearance", async ({ pag
   await expect(page.getByRole("button", { name: "Light", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.reload();
   await expect(library).toHaveAttribute("data-theme", "light");
-  await page.getByRole("button", { name: "Add your first read" }).click();
+  await page.getByRole("button", { name: "Add something to listen to" }).click();
   const add = page.getByRole("dialog", { name: "Add reading" });
   const chooser = page.waitForEvent("filechooser");
   await add.getByRole("button", { name: /^Upload File/ }).click();

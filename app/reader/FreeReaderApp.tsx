@@ -3569,13 +3569,17 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
             </div>
           ) : search ? (
             <div className={styles.emptyLibrary}><ReaderIcon name="search" /><h2>No matching reading</h2><p>Try another title or author.</p><button onClick={() => setLibrarySearch("")}>Clear search</button></div>
-          ) : (
+          ) : activeFolder ? (
             <div className={styles.emptyLibrary}>
               <ListeningBook />
-              <h2>{activeFolder ? "This folder is empty" : "Your listening feed starts here"}</h2>
-              <p>{activeFolder ? "Add a book, article, or file to this folder." : "Bring in your first book, article, or feed."}</p>
-              <button type="button" className={styles.startLibrary} onClick={() => setPanel("add")}><ReaderIcon name="plus" />{activeFolder ? "Add to folder" : "Add your first read"}</button>
+              <h2>This folder is empty</h2>
+              <p>Add a book, article, or file to this folder.</p>
+              <button type="button" className={styles.startLibrary} onClick={() => setPanel("add")}><ReaderIcon name="plus" />Add to folder</button>
               <small>EPUB · PDF · TXT · DOCX · HTML · Markdown</small>
+            </div>
+          ) : (
+            <div className={`${styles.emptyLibrary} ${styles.emptyLibraryBare}`}>
+              <button type="button" className={styles.startLibrary} onClick={() => setPanel("add")}><ReaderIcon name="plus" />Add something to listen to</button>
             </div>
           )}
           {libraryLoaded && paginatedBooks.pageCount > 1 && (
