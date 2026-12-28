@@ -184,6 +184,63 @@ test("notifications detect feed arrivals, keep seen separate from read and open 
   await expect.poll(() => read).toBe(true);
   await page.getByRole("button", { name: "Library", exact: true }).click();
   await expect(bell).toHaveAccessibleName("Notifications");
+  await expect(page.getByRole("navigation", { name: "Folders" }).getByRole("button", { name: /Field Notes/ }))
+    .toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("button", { name: /Organize A winter afternoon/ })).toBeVisible();
+});
+
+test("each subscription has a live root folder and saves posts there across reloads", async ({ page }) => {
+  await mockReader(page);
+  const sources = [
+    { id: "ada", title: "Field Notes", folder: "Essays", url: "https://ada.substack.com/feed", unread: 1 },
+    { id: "news", title: "Field Notes", folder: "Essays", url: "https://example.org/news", unread: 1 },
+  ];
+  let opened = 0, marked = false;
+  await page.route("**/api/reader-feeds/**", (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith("/inbox")) {
+      const { source, page } = request.postDataJSON();
+      const items = source ? [{ id: `${source}-${page}`, source, title: `${source} post ${page}`,
+        unread: !marked, date: "2026-12-10", kind: "article", url: "https://example.org/post" }] : [];
+      return route.fulfill({ json: { sources, items, more: source === "ada" && page === 0 } });
+    }
+    if (path.endsWith("/article/ada/ada-1")) {
+      opened++;
+      return route.fulfill({ json: { text: "This is an older post from Ada." } });
+    }
+    if (path.endsWith("/read")) {
+      marked = true;
+      return route.fulfill({ json: { ok: true } });
+    }
+    return route.abort();
+  });
+  await page.goto("/reader/audiobooks");
+  const folders = page.getByRole("navigation", { name: "Folders" });
+  const ada = folders.getByRole("button", { name: /Ada’s Substack/ });
+  const news = folders.getByRole("button", { name: /Field Notes/ });
+  await expect(folders.getByRole("button")).toHaveCount(2);
+  await news.click();
+  await expect(page.getByRole("button", { name: /news post 0/ })).toBeVisible();
+  await ada.click();
+  await expect(page.getByRole("button", { name: /ada post 0/ })).toBeVisible();
+  await page.getByRole("button", { name: "Older posts" }).click();
+  expect(opened).toBe(0);
+  await page.getByRole("button", { name: /ada post 1/ }).click();
+  await expect(page.locator("article")).toContainText("an older post from Ada");
+  await expect.poll(() => marked).toBe(true);
+  await page.reload();
+  await expect(folders.getByRole("button")).toHaveCount(2);
+  const saved = page.getByRole("button", { name: "Organize ada post 1" });
+  await expect(saved).toHaveCount(0);
+  await news.click();
+  await expect(saved).toHaveCount(0);
+  await ada.click();
+  await expect(saved).toBeVisible();
+  await page.getByRole("button", { name: "Older posts" }).click();
+  await expect(page.getByText("No more posts on this page.")).toBeVisible();
+  await expect(page.getByText("ada post 1", { exact: true })).toHaveCount(1);
+  expect(opened).toBe(1);
 });
 
 test("the first feed load is quiet and later arrivals survive a reload", async ({ page }) => {

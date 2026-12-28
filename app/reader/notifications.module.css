@@ -40,7 +40,9 @@
   padding: 0 18px;
 }
 .dialog header h2 { margin: 0; font-size: 22px; letter-spacing: -.04em; }
-.dialog button {
+.feed { margin-top: 20px; color: var(--lib-muted); font-size: 14px; }
+.feed h3 { margin: 0 0 12px; color: var(--lib-text); font-size: 16px; }
+.feed button, .dialog button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -53,13 +55,13 @@
   min-height: 40px;
   font: 600 13px var(--ui);
 }
-.dialog button:hover { background: var(--lib-track); }
+.feed button:hover, .dialog button:hover { background: var(--lib-track); }
 .dialog button:focus-visible { outline-offset: -3px; }
 .dialog header button { width: 40px; color: var(--lib-text); }
 .dialog > p { margin: 4px 18px; }
 .actions { font-size: 13px; color: var(--lib-muted); min-height: 42px; }
 .list { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.dialog .item {
+.feed .item, .dialog .item {
   width: 100%;
   padding: 15px 20px;
   gap: 14px;

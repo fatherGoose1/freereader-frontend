@@ -1,3 +1,6 @@
+import { lmsFolderId } from "./driveLibrary";
+import type { LibraryFolder } from "./types";
+
 export type Source = {
   id: string; title: string; url: string; folder: string; unread: number;
   research: { provider: "arxiv" | "pubmed"; term: string } | null;
@@ -10,6 +13,23 @@ export type Article = {
 export type Inbox = { sources: Source[]; items: Article[]; more: boolean };
 export type Filters = { source: string; folder: string; unread: boolean; page: number };
 export const allItems: Filters = { source: "", folder: "", unread: false, page: 0 };
+
+export function feedFolderName(source: Source) {
+  const address = feedAddress(source.url || "");
+  const host = address ? new URL(address).hostname : "";
+  const handle = host.match(/^([a-z0-9-]+)\.substack\.com$/)?.[1];
+  if (handle && handle !== "www") return `${handle[0].toUpperCase()}${handle.slice(1)}’s Substack`;
+  const title = source.title.trim().replace(/\s+/g, " ");
+  const label = title && title !== source.url ? title : host.replace(/^www\./, "") || "RSS feed";
+  return Array.from(label).slice(0, 80).join("");
+}
+
+// Use the same owner, provider and source key as iOS, even after a feed rename.
+export async function feedFolder(owner: string, source: Source): Promise<LibraryFolder> {
+  const id = await lmsFolderId(owner.toLowerCase(), "rss", source.id);
+  const now = new Date().toISOString();
+  return { id, name: feedFolderName(source), driveOwnerId: owner, createdAt: now, updatedAt: now };
+}
 
 function substackFeed(url: URL) {
   const { hostname, pathname } = url;

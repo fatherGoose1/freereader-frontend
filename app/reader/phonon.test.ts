@@ -44,7 +44,9 @@ test("Phonon Gold catalogue lists publicly but its narration uses account author
     assert.deepEqual(JSON.parse(String(init?.body)), { voice_id: "NbpkqMVS3CJeq2j8", texts: ["Hello"], speed: 1 });
     return new Response("audio", { headers: { "Content-Type": "audio/mp4" } });
   });
-  assert.equal((await listPhononCatalog())[0].name, "Zoey");
+  const catalog = await listPhononCatalog();
+  assert.equal(catalog.voices[0].name, "Zoey");
+  assert.equal(catalog.popularity, undefined);
   assert.equal((await speakPhononCatalog("gold-token", "NbpkqMVS3CJeq2j8", ["Hello"], 1)).status, 200);
   assert.equal(calls[0], "/api/phonon-catalog");
   assert.equal(calls[1], "/api/phonon-catalog-tts");

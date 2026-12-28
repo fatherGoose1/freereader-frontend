@@ -14,9 +14,14 @@ test("free English offers the ten light voices and free multilingual offers the 
   assert.ok(multilingual.every((voice) => /^[MF][1-5]$/.test(voice.id) && voice.feeling));
 });
 
-test("Gold keeps Kokoro for every language and only English keeps the Supertonic voices", () => {
+test("only Kokoro and public Phonon choices are ranked and English excludes Supertonic", () => {
   const gold = goldVoiceChoices("en");
-  assert.ok(gold.length > 30);
+  assert.deepEqual(gold.slice(0, 5).map(({ name }) => name), ["Heart", "Bella", "Nicole", "Jessica", "Michael"]);
+  assert.ok(gold.every((voice) => !/^[MF][1-5]$/.test(voice.id)));
+  const ranked = goldVoiceChoices("en", [{ id: "NbpkqMVS3CJeq2j8", kind: "catalog", locale: "US", gender: "female",
+    name: "Zoey", description: "", feeling: "Playful" }], ["M3", "lite_wren", "NbpkqMVS3CJeq2j8", "af_bella"]);
+  assert.deepEqual(ranked.slice(0, 2).map(({ name }) => name), ["Zoey", "Bella"]);
+  assert.deepEqual(goldVoiceChoices("en", [], []), gold);
   assert.ok(gold.every((voice) => voice.feeling && !voice.id.startsWith("lite_")));
   // Non-English Gold is Kokoro only: Supertonic voices are free there.
   assert.ok(goldVoiceChoices("ja").length > 0);

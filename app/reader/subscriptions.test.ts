@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { feedAddress, feedRequest, searchSources, type Source } from "./subscriptions";
+import { feedAddress, feedFolder, feedFolderName, feedRequest, searchSources, type Source } from "./subscriptions";
 import { parseSubscriptionText } from "./importers";
 import { GET, POST } from "../api/reader-feeds/[...path]/route";
 
@@ -40,6 +40,21 @@ test("feed search only matches the reader's sources by name, folder or URL", () 
   assert.deepEqual(searchSources([feed], "example.org"), [feed]);
   assert.deepEqual(searchSources([feed], "pubmed"), []);
   assert.deepEqual(searchSources([], ""), []);
+});
+
+test("RSS folders match iOS, stay distinct by source and account, and ignore subscription groups", async () => {
+  const source = { id: "src-1", url: "https://substack.com/@Ada", title: "Notes", folder: "Essays" } as Source;
+  const folder = await feedFolder("owner-a", source);
+  assert.equal(folder.name, "Ada’s Substack");
+  assert.equal(folder.parentId, undefined);
+  assert.equal(folder.id, "9c23b0f0-f0eb-5707-8b05-55acd55db8b4");
+  assert.equal(folder.driveOwnerId, "owner-a");
+  assert.equal((await feedFolder("owner-a", { ...source, title: "Renamed" })).id, folder.id);
+  assert.notEqual((await feedFolder("owner-a", { ...source, id: "src-2" })).id, folder.id);
+  assert.notEqual((await feedFolder("owner-b", source)).id, folder.id);
+  assert.equal(feedFolderName({ ...source, url: "https://ada.substack.com/feed" }), folder.name);
+  assert.equal(feedFolderName({ ...source, url: "https://ada.substack.com.example.org/feed" }), "Notes");
+  assert.equal(feedFolderName({ ...source, title: " ", url: "https://www.example.org/rss" }), "example.org");
 });
 
 test("subscription text is chunked as inert plain text, including short summaries", () => {

@@ -404,17 +404,18 @@ test("an ineligible email link explains the rejection without opening full-price
   await expect(page).toHaveURL(/\/reader\/audiobooks$/);
 });
 
-test("Gold signup badge stays stable and refreshes at UTC midnight", async ({ page }) => {
-  await page.clock.install({ time: new Date("2026-12-05T12:00:00Z") });
+test("Gold plan options keep the side-by-side selector and show the choice percentages", async ({ page }) => {
   await signInFreeReader(page, false);
   const dialog = page.getByRole("dialog", { name: "Upgrade to FreeReader Gold" });
-  await expect(dialog.getByText("58 SIGNUPS IN THE LAST 24 HOURS", { exact: true })).toBeVisible();
-  await dialog.getByRole("button", { name: "Monthly" }).click();
-  await expect(dialog.getByText("58 SIGNUPS IN THE LAST 24 HOURS", { exact: true })).toBeVisible();
-  await page.clock.setSystemTime(new Date("2026-12-05T23:59:59Z"));
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await page.clock.fastForward(2_000);
-  await expect(dialog.getByText("75 SIGNUPS IN THE LAST 24 HOURS", { exact: true })).toBeVisible();
+  await expect(dialog.getByText(/SIGNUPS IN THE LAST/)).toHaveCount(0);
+  const yearly = dialog.getByRole("button", { name: /Yearly/ });
+  const monthly = dialog.getByRole("button", { name: /Monthly/ });
+  await expect(yearly.getByText("63% choose this")).toBeVisible();
+  await expect(monthly.getByText("37% choose this")).toBeVisible();
+  expect((await yearly.boundingBox())?.y).toBe((await monthly.boundingBox())?.y);
+  await monthly.click();
+  await expect(monthly).toHaveAttribute("aria-pressed", "true");
+  await expect(yearly.getByText("63% choose this")).toBeVisible();
 });
 
 test("Gold plans show the configured Stripe amounts before checkout", async ({ page }) => {

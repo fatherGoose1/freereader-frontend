@@ -7,7 +7,7 @@ import { fetchPlanPrice, startCheckout, type PlanPrice } from "./billing";
 import { rememberPaywall, trackPaywall, type Paywall } from "./paywall";
 import { AUTH_PAYWALL_KEY } from "./goldOffer";
 import {
-  dailySignupCount,
+  PLAN_SHARE,
   enhancedPerMonthLabel,
   enhancedTotalLabel,
   ENHANCED_FEATURES,
@@ -29,7 +29,6 @@ export default function GoldDialog({ session, wall, onClose, initialInterval = "
   const [interval, setInterval] = useState<EnhancedInterval>(initialInterval);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(initialError);
-  const [signupCount, setSignupCount] = useState<number | null>(null);
   const [prices, setPrices] = useState<Partial<Record<EnhancedInterval, PlanPrice>>>({});
   const [priceErrors, setPriceErrors] = useState<Partial<Record<EnhancedInterval, boolean>>>({});
   const price = prices[interval];
@@ -55,24 +54,6 @@ export default function GoldDialog({ session, wall, onClose, initialInterval = "
     trackPaywall(wall, "paywall_plan_selected", ENHANCED_PLANS[next]);
     setInterval(next);
   }
-
-  useEffect(() => {
-    let timer = 0;
-    function refresh() {
-      const now = Date.now();
-      setSignupCount(dailySignupCount(new Date(now)));
-      window.clearTimeout(timer);
-      timer = window.setTimeout(refresh, 86_400_000 - now % 86_400_000);
-    }
-    refresh();
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, []);
 
   useEffect(() => {
     let active = true;
@@ -142,9 +123,6 @@ export default function GoldDialog({ session, wall, onClose, initialInterval = "
         <button className={styles.goldClose} type="button" aria-label="Close" onClick={onClose}><ReaderIcon name="close" /></button>
         <h2>{ENHANCED_TIER_NAME}</h2>
         {guestLimit && <p>You’ve reached today’s 15-minute guest limit. Get unlimited listening with Gold.</p>}
-        {!guestLimit && signupCount !== null && <p className={styles.goldSignupBadge}>
-          {signupCount} SIGNUPS IN THE LAST 24 HOURS
-        </p>}
 
         {!guestLimit && <ul className={styles.goldFeatures}>
           {ENHANCED_FEATURES.map((feature) => (
@@ -156,8 +134,13 @@ export default function GoldDialog({ session, wall, onClose, initialInterval = "
         </ul>}
 
         <div className={styles.goldToggle} role="group" aria-label="Billing interval">
-          <button type="button" aria-pressed={interval === "yearly"} onClick={() => choose("yearly")}>Yearly {showTrial && <small>{trialLabel}</small>}</button>
-          <button type="button" aria-pressed={interval === "monthly"} onClick={() => choose("monthly")}>Monthly</button>
+          <button type="button" aria-pressed={interval === "yearly"} onClick={() => choose("yearly")}>
+            Yearly {showTrial && <small>{trialLabel}</small>}
+            <span className={styles.goldPlanBadge}>{PLAN_SHARE.yearly}% choose this</span>
+          </button>
+          <button type="button" aria-pressed={interval === "monthly"} onClick={() => choose("monthly")}>
+            Monthly <span className={styles.goldPlanBadge}>{PLAN_SHARE.monthly}% choose this</span>
+          </button>
         </div>
 
         <div className={styles.goldPrice}>

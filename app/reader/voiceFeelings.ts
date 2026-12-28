@@ -1,6 +1,6 @@
-import { isSupertonicVoice, LIGHT_VOICES, supertonicVoices, type NarratorVoice } from "./voices";
-import { voicesForLanguage, type SpeechLanguage } from "./speech";
-import type { VoiceGender } from "./phonon";
+import { catalogVoiceRef, kokoroVoicesForLanguage, LIGHT_VOICES, supertonicVoices, type NarratorVoice } from "./voices";
+import type { SpeechLanguage } from "./speech";
+import type { PhononCatalogVoice, VoiceGender } from "./phonon";
 
 const FEELINGS: Record<string, string> = {
   af_heart: "Warm", lite_wren: "Natural", lite_everly: "Gentle", lite_hadley: "Calm",
@@ -25,7 +25,7 @@ const FEELINGS: Record<string, string> = {
 };
 
 export type ChoiceGender = VoiceGender | "neutral";
-export type VoiceChoice = { id: NarratorVoice; name: string; feeling: string; gender: ChoiceGender };
+export type VoiceChoice = { id: NarratorVoice; name: string; feeling: string; gender: ChoiceGender; accent?: string };
 
 const LIGHT_GENDER: Record<string, VoiceGender> = {
   af_heart: "female", lite_wren: "female", lite_everly: "female", lite_hadley: "female",
@@ -49,10 +49,27 @@ export function freeMultilingualChoices(): VoiceChoice[] {
   return supertonicVoices().map(([id, name]) => ({ id, name, feeling: FEELINGS[id] ?? "Clear", gender: builtinGender(id) }));
 }
 
-// Gold voices for a language. Supertonic voices are free for non-English, so
-// they are excluded from the Gold set there (they stay Gold for English).
-export function goldVoiceChoices(language: SpeechLanguage): VoiceChoice[] {
-  return voicesForLanguage(language)
-    .filter(([id]) => language === "en" || !isSupertonicVoice(id))
-    .map(([id, name]) => ({ id, name, feeling: FEELINGS[id] ?? "Clear", gender: builtinGender(id) }));
+// Two months ending Dec 20, 2026. Older servers and offline clients use this snapshot.
+const measuredOrder = `
+  af_heart af_bella af_nicole af_jessica 8e7e52e7-77f4-4677-a488-ded347498b1a am_michael am_adam af_alloy af_kore am_fenrir
+  am_onyx bm_george am_puck bm_daniel af_aoede af_sky af_sarah am_echo am_liam bf_emma ff_siwis bm_lewis
+  lX3LavMNdlIbgEHH af_river bf_lily af_nova am_eric am_santa NbpkqMVS3CJeq2j8 bf_isabella bm_fable
+  xPDpsV3F592srkjA xO8xQo3BrB8FuI6J 4SZHfMpw-p46Ywgs _6Aslh2DxfmnRLmP em_alex NIWIOv5vTi5eRMj8
+  gfP44RlHwr2kEwk7 QXNr0SvkukLB4wPq cXoIXJ2llS8S0WOW nOykTmcH9ydsGGIc NIWoEurJHMJjyUTe GXaSqMEmOg12OIYb
+  bf_alice bXwrkHhURL1VFJdG dGyGDKo2osj7h3s7 pf_dora if_sara
+`.trim().split(/\s+/);
+
+export function goldVoiceChoices(language: SpeechLanguage, catalog: PhononCatalogVoice[] = [], popularity?: string[]): VoiceChoice[] {
+  const choices: VoiceChoice[] = kokoroVoicesForLanguage(language).map(([id, name]) => ({
+    id, name, feeling: FEELINGS[id] ?? "Clear", gender: builtinGender(id),
+    accent: id.startsWith("b") ? "British" : id.startsWith("a") ? "American" : undefined,
+  }));
+  if (language === "en") for (const voice of catalog) {
+    choices.push({ id: catalogVoiceRef(voice.id), name: voice.name, feeling: voice.feeling, gender: voice.gender,
+      accent: voice.locale === "UK" ? "British" : voice.locale === "US" ? "American" : undefined });
+  }
+  const order = popularity?.length ? popularity : measuredOrder;
+  const ranks = new Map(order.map((id, index) => [id, index]));
+  const rank = (id: string) => ranks.get(id.replace(/^catalog:/, "")) ?? order.length;
+  return choices.sort((a, b) => rank(a.id) - rank(b.id));
 }

@@ -19,7 +19,11 @@ async function openVoicePicker(page: Page) {
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/telemetry", (route) => route.fulfill({ status: 202, json: {} }));
-  await page.route("**/api/phonon-catalog", (route) => route.fulfill({ json: { voices: [
+  await page.route("**/api/billing/price?plan=gold_*", (route) => {
+    const yearly = route.request().url().endsWith("yearly");
+    return route.fulfill({ json: { amount_cents: yearly ? 3900 : 500, interval: yearly ? "year" : "month", currency: "usd" } });
+  });
+  await page.route("**/api/phonon-catalog", (route) => route.fulfill({ json: { popularity: ["M3", "lite_hugh", "NbpkqMVS3CJeq2j8", "af_heart"], voices: [
     { id: "8e7e52e7-77f4-4677-a488-ded347498b1a", name: "Parker (Founder)", locale: "US", gender: "male", feeling: "Personal", description: "Founder", kind: "published" },
     { id: "NbpkqMVS3CJeq2j8", name: "Zoey", locale: "US", gender: "female", feeling: "Playful", description: "Cheerful", kind: "catalog" },
   ] } }));
@@ -28,25 +32,41 @@ test.beforeEach(async ({ page }) => {
 
 test("free readers see ten selectable (free) voices, feelings, and locked Gold voices", async ({ page }) => {
   const dialog = await openVoicePicker(page);
+  // Exercise standard pricing independently of the December trial promotion.
+  await page.clock.setFixedTime(new Date("2027-01-05T12:00:00Z"));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(dialog.getByRole("heading", { name: "Choose a voice" })).toBeVisible();
   const free = dialog.getByRole("region", { name: "Free voices" });
   const gold = dialog.getByRole("region", { name: "Gold voices" });
   await expect(free.locator("article")).toHaveCount(10);
   await expect(free).toContainText("Wren (free)");
   await expect(free.locator("article").filter({ hasText: "Wren (free)" })).toHaveAttribute("title", "Wren (free) · Natural");
-  await expect(free.locator("article").filter({ hasText: "Wren (free)" })).toHaveClass(/voiceChoiceFemale/);
-  await expect(gold.locator("article").filter({ hasText: "Zoey" })).toHaveClass(/voiceChoiceFemale/);
-  await expect(gold.locator("article").first().getByRole("button", { name: /Get Gold to use/ })).toBeVisible();
+  await expect(free.locator("article").first()).toContainText("Heart (free)");
+  await expect(gold.locator("article").first()).toContainText("Zoey");
+  await expect(gold.locator("article").nth(1)).toContainText("Heart");
+  const previews = dialog.getByRole("button", { name: /^Play .* sample$/ }).locator("span");
+  expect(await previews.evaluateAll((buttons) =>
+    [...new Set(buttons.map((button) => getComputedStyle(button).backgroundColor))]
+  )).toEqual(["rgb(0, 0, 0)"]);
+  await expect(dialog.getByText("Robert")).toHaveCount(0);
+  await expect(dialog).not.toContainText(/\bGold\b/i);
+  const crown = dialog.getByRole("button", { name: "Gold", exact: true });
+  await expect(crown.locator("svg")).toBeVisible();
+  await crown.click();
+  await expect(crown).toHaveAttribute("aria-pressed", "true");
+  await expect(free).toHaveCount(0);
+  await expect(gold.getByRole("button", { name: "Get Gold to use Zoey" }).locator("svg")).toBeVisible();
+  await dialog.getByRole("button", { name: "All", exact: true }).click();
   await expect(gold).toContainText("Zoey");
   await expect(dialog.getByRole("region", { name: "Your custom voices" })).toContainText("Create custom voices for your audio.");
-  await expect(dialog.getByRole("searchbox")).toHaveCount(0);
+  await expect(dialog.getByRole("searchbox")).toBeVisible();
   await expect(dialog.getByRole("combobox")).toHaveCount(0);
   await expect(dialog.getByText("Made by the founder")).toHaveCount(0);
   await expect(dialog.getByText("Distilled English voice")).toHaveCount(0);
   await expect(dialog.getByText("31 languages")).toHaveCount(0);
   if (await page.evaluate(() => innerWidth > 800)) {
     const columns = await free.locator('div[class*="voiceGrid"]').evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(" ").length);
-    expect(columns).toBeGreaterThanOrEqual(4);
+    expect(columns).toBe(2);
   }
   const heartSample = page.waitForRequest((request) => request.url().endsWith("/voice-previews/af_heart.m4a?v=doc1"));
   await gold.getByRole("button", { name: "Play Heart sample" }).click();
@@ -79,6 +99,30 @@ test("free readers see ten selectable (free) voices, feelings, and locked Gold v
     .toHaveAttribute("aria-pressed", "true");
 });
 
+test("search, filter, preview and save a voice without changing the narrator", async ({ page }) => {
+  const dialog = await openVoicePicker(page);
+  const search = dialog.getByRole("searchbox");
+  await search.fill("British rich");
+  await expect(dialog.locator("article")).toHaveCount(1);
+  await expect(dialog.locator("article")).toContainText("George");
+  await dialog.getByRole("button", { name: "Female", exact: true }).click();
+  await expect(dialog).toContainText("No matching voices");
+  await search.fill("natural");
+  const sample = page.waitForResponse((response) => response.url().endsWith("/voice-previews/free/lite_wren__en.m4a"));
+  await dialog.getByRole("button", { name: "Play Wren (free) sample" }).click();
+  expect((await sample).ok()).toBe(true);
+  await dialog.getByRole("button", { name: "Favorite Wren (free)" }).click();
+  await dialog.getByRole("button", { name: "Back to audio settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Audio settings" });
+  await settings.getByRole("button", { name: /Choose voice, currently Heart/ }).click();
+  await dialog.getByRole("button", { name: "Favorites", exact: true }).click();
+  await expect(dialog.locator("article")).toHaveCount(1);
+  const saved = dialog.getByRole("button", { name: "Favorite Wren (free)" });
+  await expect(saved).toHaveAttribute("aria-pressed", "true");
+  await saved.click();
+  await expect(dialog).toContainText("Tap a heart");
+});
+
 test("Gold readers see their custom voice and the Phonon catalogue", async ({ page }) => {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (!url) test.skip(true, "Supabase frontend URL is needed for browser auth simulation");
@@ -102,6 +146,7 @@ test("Gold readers see their custom voice and the Phonon catalogue", async ({ pa
   await expect(clones).toContainText("My memoir voice");
   await expect(clones.locator("article").filter({ hasText: "My memoir voice" })).toHaveAttribute("title", "My memoir voice · Personal");
   const goldVoices = dialog.getByRole("region", { name: "Gold voices" });
+  await expect(goldVoices.getByText("Robert")).toHaveCount(0);
   await expect(goldVoices).toContainText("Parker (Founder)");
   await expect(goldVoices).toContainText("Zoey");
   await goldVoices.locator("article").filter({ hasText: "Zoey" })
@@ -140,6 +185,8 @@ test("free readers get the free Supertonic voices for non-English", async ({ pag
   const free = dialog.getByRole("region", { name: "Free voices" });
   await expect(free.locator("article")).toHaveCount(10);
   await expect(free).toContainText("Robert");
+  await expect(free.locator("article").first()).toContainText("Alex");
+  await expect(dialog.getByRole("region", { name: "Gold voices" })).not.toContainText("Robert");
   await expect(dialog.getByText("Free voices speak English")).toHaveCount(0);
   await free.locator("article").filter({ hasText: "Sarah" }).getByRole("button", { name: "Choose Sarah" }).click();
   await expect(dialog).toHaveCount(0);

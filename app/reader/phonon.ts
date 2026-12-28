@@ -65,10 +65,18 @@ export async function listPhononVoices(token: string): Promise<PhononCatalog> {
   return await (await request("voices", token)).json() as PhononCatalog;
 }
 
-export async function listPhononCatalog(): Promise<PhononCatalogVoice[]> {
+export interface PublishedCatalog {
+  voices: PhononCatalogVoice[];
+  popularity?: string[];
+}
+
+export async function listPhononCatalog(): Promise<PublishedCatalog> {
   const response = await fetch("/api/phonon-catalog");
-  const { voices } = await phononResponse(response).then((result) => result.json()) as { voices: PhononCatalogVoice[] };
-  return voices.map((voice) => ({ ...voice, preview_url: voice.kind === "catalog" ? phononSampleUrl(voice.id) : undefined }));
+  const { voices, popularity } = await phononResponse(response).then((result) => result.json()) as PublishedCatalog;
+  return {
+    voices: voices.map((voice) => ({ ...voice, preview_url: voice.kind === "catalog" ? phononSampleUrl(voice.id) : undefined })),
+    popularity: Array.isArray(popularity) ? popularity : undefined,
+  };
 }
 
 export async function createPhononVoice(token: string, name: string, wav: Blob): Promise<PhononVoice> {

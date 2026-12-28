@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cloudProviderForSourceIdentifier } from "./driveLibrary";
 import { LMS_LABELS } from "./lms";
-import { allItems, feedRequest, type Article, type Inbox, type Source } from "./subscriptions";
+import { allItems, feedFolder, feedRequest, type Article, type Inbox, type Source } from "./subscriptions";
 import type { LibraryBook } from "./types";
 
 type Notice = { id: string; title: string; label: string; date: string; unseen: boolean } & (
@@ -33,11 +33,13 @@ export function useNotifications(owner: string | undefined, token: string | unde
   const [history, setHistory] = useState(empty);
   const current = useRef({ key, history: empty });
   const [inbox, setInbox] = useState<Inbox>();
+  const [feedFolders, setFeedFolders] = useState(new Map<string, { folder: Awaited<ReturnType<typeof feedFolder>>; source: Source }>());
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
 
   useLayoutEffect(() => {
     setInbox(undefined);
+    setFeedFolders(new Map());
     setError(false);
     function load() {
       current.current = { key, history: key ? readHistory(key) : empty };
@@ -69,7 +71,7 @@ export function useNotifications(owner: string | undefined, token: string | unde
   useEffect(() => {
     // The subscriptions dialog polls its own filtered inbox. Refresh the
     // unfiltered view when it closes, including after a follow or unfollow.
-    if (!key || !token || viewingFeeds) return;
+    if (!owner || !key || !token || viewingFeeds) return;
     const controller = new AbortController();
     const { signal } = controller;
     let loading = false;
@@ -82,6 +84,12 @@ export function useNotifications(owner: string | undefined, token: string | unde
         const data = await feedRequest<Inbox>(token, "inbox", "POST", allItems, signal);
         if (signal.aborted || current.current.key !== key) return;
         if (!Array.isArray(data.sources) || !Array.isArray(data.items)) throw new Error("Invalid feed inbox");
+        const roots = await Promise.all(data.sources.map(async (source) => {
+          const folder = await feedFolder(owner, source);
+          return [folder.id, { folder, source }] as const;
+        }));
+        if (signal.aborted || current.current.key !== key) return;
+        setFeedFolders(new Map(roots));
         // Establish a baseline per subscription without marking its backlog read.
         // A new feed can be listed before the server finishes its first fetch.
         const previous = current.current.history;
@@ -111,7 +119,7 @@ export function useNotifications(owner: string | undefined, token: string | unde
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("online", check);
     };
-  }, [key, token, viewingFeeds, revision, record]);
+  }, [owner, key, token, viewingFeeds, revision, record]);
 
   const notices = useMemo(() => {
     const items: Notice[] = [];
@@ -137,7 +145,7 @@ export function useNotifications(owner: string | undefined, token: string | unde
   }, [owner, books, history, inbox]);
   const unseen = notices.filter((notice) => notice.unseen);
   return {
-    notices, count: unseen.length, error, loading: !inbox && !error,
+    notices, feedFolders, count: unseen.length, error, loading: !inbox && !error,
     refresh: () => setRevision((value) => value + 1),
     imported: (ids: string[]) => { if (ids.length) record({ cloud: ids.slice(-30).reverse() }); },
     opened: (book: LibraryBook) => {

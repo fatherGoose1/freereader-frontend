@@ -6,9 +6,10 @@ import { currentSessionAccessToken } from "./authToken";
 import { speakPhononCatalog, speakPhononVoice, type PhononCatalog, type PhononCatalogVoice } from "./phonon";
 import { telemetryContext } from "./telemetry";
 import { testHeaders } from "../../lib/analytics-environment";
-import { freeMultilingualChoices, freeVoiceChoices, goldVoiceChoices, type ChoiceGender, type VoiceChoice } from "./voiceFeelings";
-import { catalogVoiceRef, phononVoiceRef, voicePreviewPath, type NarratorVoice } from "./voices";
-import type { SpeechLanguage } from "./speech";
+import { freeMultilingualChoices, freeVoiceChoices, goldVoiceChoices, type VoiceChoice } from "./voiceFeelings";
+import { catalogVoiceRef, isCatalogVoice, phononVoiceRef, voicePreviewPath, type NarratorVoice } from "./voices";
+import { SUPERTONIC_SPEECH_LANGUAGES, type SpeechLanguage } from "./speech";
+import ReaderIcon from "./ReaderIcon";
 import styles from "./reader.module.css";
 
 type Props = {
@@ -19,6 +20,7 @@ type Props = {
   session: Session | null;
   clones: PhononCatalog | null;
   catalog: PhononCatalogVoice[] | null;
+  popularity?: string[];
   catalogError: boolean;
   onSelect: (voice: NarratorVoice) => void;
   onClone: () => void;
@@ -27,35 +29,64 @@ type Props = {
 };
 
 const SAMPLE = "The story begins here, on a bright and quiet morning.";
+type Kind = "free" | "builtin" | "catalog" | "clone";
+const keyFor = (id: string, kind: Kind) => kind === "free" ? `free:${id}` : id;
+const favoriteKey = "freereader.favoriteVoiceIDs.v1";
 
-export default function VoiceSelectionDialog({ language, selected, gold, suspended, session, clones, catalog, catalogError,
+function VoiceCrown() {
+  return <span className={styles.goldCrown}><ReaderIcon name="crown" /></span>;
+}
+
+function loadFavorites(): Set<string> {
+  try {
+    const ids = JSON.parse(localStorage.getItem(favoriteKey) ?? "[]");
+    return new Set(Array.isArray(ids) ? ids : []);
+  } catch { return new Set(); }
+}
+
+export default function VoiceSelectionDialog({ language, selected, gold, suspended, session, clones, catalog, popularity, catalogError,
   onSelect, onClone, onUpgrade, onClose }: Props) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const sampleUrls = useRef(new Map<string, string>());
-  const mounted = useRef(true);
-  const suspendedRef = useRef(suspended);
-  suspendedRef.current = suspended;
+  const request = useRef(0);
+  const results = useRef<HTMLDivElement>(null);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("All");
+  const [favorites, setFavorites] = useState(loadFavorites);
+  const [progress, setProgress] = useState(0);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState("");
 
   useEffect(() => {
-    mounted.current = true;
     return () => {
-      mounted.current = false;
+      request.current++;
       audioRef.current?.pause();
+      audioRef.current = null;
       for (const url of sampleUrls.current.values()) URL.revokeObjectURL(url);
       sampleUrls.current.clear();
     };
   }, []);
   useEffect(() => {
-    if (suspended) { audioRef.current?.pause(); setPlayingId(null); }
+    if (suspended) stopPreview();
   }, [suspended]);
 
-  function playSample(id: string, url: string) {
+  function stopPreview() {
+    request.current++;
     audioRef.current?.pause();
+    audioRef.current = null;
+    setPreviewing(null);
+    setPlayingId(null);
+    setPreviewError("");
+    setProgress(0);
+  }
+
+  function playSample(id: string, url: string) {
     const audio = new Audio(url);
     audioRef.current = audio;
+    audio.ontimeupdate = () => {
+      if (audioRef.current === audio && audio.duration > 0) setProgress(audio.currentTime / audio.duration);
+    };
     audio.onended = () => { if (audioRef.current === audio) setPlayingId(null); };
     audio.onerror = () => { if (audioRef.current === audio) { setPlayingId(null); setPreviewError("That sample is unavailable right now."); } };
     setPlayingId(id);
@@ -64,11 +95,12 @@ export default function VoiceSelectionDialog({ language, selected, gold, suspend
     });
   }
 
-  async function listen(id: NarratorVoice, kind: "free" | "builtin" | "catalog" | "clone") {
-    if (previewing) return;
-    setPreviewError("");
-    if (playingId === id) { audioRef.current?.pause(); setPlayingId(null); return; }
-    if (kind === "free") { playSample(id, `/voice-previews/free/${id}__en.m4a`); return; }
+  async function listen(id: NarratorVoice, kind: Kind) {
+    const key = keyFor(id, kind);
+    stopPreview();
+    if (playingId === key || previewing === key) return;
+    const current = request.current;
+    if (kind === "free") { playSample(key, `/voice-previews/free/${id}__en.m4a`); return; }
     if (kind === "builtin") { playSample(id, voicePreviewPath(id, language)); return; }
     if (kind === "catalog") {
       const entry = catalog?.find((item) => catalogVoiceRef(item.id) === id);
@@ -79,6 +111,7 @@ export default function VoiceSelectionDialog({ language, selected, gold, suspend
     setPreviewing(id);
     try {
       const token = await currentSessionAccessToken();
+      if (current !== request.current) return;
       if (!token) throw new Error("Sign in to listen to a voice sample.");
       let response: Response;
       if (kind === "catalog" && catalog?.some((item) => catalogVoiceRef(item.id) === id && item.kind === "published")) {
@@ -94,83 +127,123 @@ export default function VoiceSelectionDialog({ language, selected, gold, suspend
       if (!response.ok) throw new Error("Voice sample is unavailable. Try again shortly.");
       const blob = await response.blob();
       if (!blob.size || !blob.type.startsWith("audio/")) throw new Error("Voice sample is unavailable. Try again shortly.");
-      if (!mounted.current) return;
+      if (current !== request.current) return;
       const url = URL.createObjectURL(blob);
       sampleUrls.current.set(id, url);
-      if (!suspendedRef.current) playSample(id, url);
+      playSample(id, url);
     } catch (error) {
-      if (mounted.current) setPreviewError(error instanceof Error ? error.message : "Voice sample is unavailable.");
-    } finally { if (mounted.current) setPreviewing(null); }
+      if (current === request.current) setPreviewError(error instanceof Error ? error.message : "Voice sample is unavailable.");
+    } finally { if (current === request.current) setPreviewing(null); }
   }
 
-  const genderClass = (gender: ChoiceGender) => gender === "female" ? styles.voiceChoiceFemale
-    : gender === "male" ? styles.voiceChoiceMale : gender === "character" ? styles.voiceChoiceCharacter : styles.voiceChoiceNeutral;
-  // Each tone gets its own stable badge colour, derived from the word itself.
-  const feelingBadge = (feeling: string) => {
-    let hue = 0;
-    for (let index = 0; index < feeling.length; index += 1) hue = (hue * 31 + feeling.charCodeAt(index)) % 360;
-    return { background: `hsl(${hue} 72% 92%)`, color: `hsl(${hue} 52% 32%)` };
-  };
+  function toggleFavorite(key: string) {
+    const next = new Set(favorites);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    setFavorites(next);
+    try { localStorage.setItem(favoriteKey, JSON.stringify([...next])); } catch { /* Session only. */ }
+    if (filter === "Favorites" && (playingId === key || previewing === key)) stopPreview();
+  }
 
-  const choice = (item: VoiceChoice, kind: "free" | "builtin" | "catalog" | "clone", locked = false) => (
-    <article key={item.id} title={`${item.name} · ${item.feeling}`}
-      className={`${styles.voiceChoice} ${genderClass(item.gender)}${selected === item.id ? ` ${styles.voiceChoiceSelected}` : ""}${locked ? ` ${styles.voiceChoiceLocked}` : ""}`}>
-      {(kind !== "clone" || !locked) && <button type="button" className={styles.voiceListen} disabled={previewing !== null}
-        aria-label={`${playingId === item.id ? "Pause" : "Play"} ${item.name} sample`} title={`${playingId === item.id ? "Pause" : "Play"} sample`}
-        onClick={() => void listen(item.id, kind)}>{previewing === item.id ? "…" : playingId === item.id ? "❚❚" : "▶"}</button>}
-      <button type="button" className={styles.voiceChoose} aria-pressed={selected === item.id && !locked}
-        aria-label={locked ? `Get Gold to use ${item.name}` : selected === item.id ? `${item.name} selected` : `Choose ${item.name}`}
+  function choice(item: VoiceChoice, kind: Kind, locked = false) {
+    const key = keyFor(item.id, kind);
+    const active = selected === item.id && !locked;
+    const playing = playingId === key;
+    const saved = favorites.has(key);
+    return <article key={key} title={`${item.name} · ${item.feeling}`} data-selected={active} className={styles.voiceChoice}>
+      {(kind !== "clone" || !locked) && <button type="button" className={styles.voiceListen}
+        style={{ background: playing ? `conic-gradient(currentColor ${progress * 360}deg, transparent 0)` : undefined }}
+        aria-label={`${playing || previewing === key ? "Stop" : "Play"} ${item.name} sample`}
+        onClick={() => void listen(item.id, kind)}>
+        <span>{previewing === key ? "…" : <ReaderIcon name={playing ? "stop" : "play"} />}</span>
+      </button>}
+      <button type="button" className={styles.voiceChoose} aria-pressed={active}
+        aria-label={locked ? `Get Gold to use ${item.name}` : active ? `${item.name} selected` : `Choose ${item.name}`}
         onClick={() => locked ? onUpgrade() : onSelect(item.id)}>
-        <span className={styles.voiceName}>{item.name}</span>
-        <span className={styles.voiceFeeling} style={feelingBadge(item.feeling)}>{item.feeling}</span>
+        <span><span className={styles.voiceName}>{item.name}</span>
+          <span className={styles.voiceFeeling}>{item.feeling}{item.accent && ` · ${item.accent}`}</span>
+        </span>
+        {locked ? <VoiceCrown /> : <span className={styles.voiceIndicator}>{active && <ReaderIcon name="check" />}</span>}
       </button>
-    </article>
-  );
+      <button type="button" aria-label={`Favorite ${item.name}`} aria-pressed={saved}
+        className={styles.voiceFavorite} onClick={() => toggleFavorite(key)}><ReaderIcon name="heart" /></button>
+    </article>;
+  }
 
-  const available = language === "en" ? freeVoiceChoices() : freeMultilingualChoices();
-  const builtins = goldVoiceChoices(language);
-  const published = (catalog ?? []).filter((item) => item.kind === "published");
-  const phonon = (catalog ?? []).filter((item) => item.kind === "catalog");
-  const myVoices = (clones?.voices ?? []).filter((item) => item.status === "active");
+  const english = language === "en";
+  const words = search.toLowerCase().trim().split(/\s+/);
+  const matches = (item: VoiceChoice, kind: Kind, group: string) => {
+    if (filter === "Favorites" && !favorites.has(keyFor(item.id, kind))) return false;
+    if (!["All", "Favorites", group, item.gender].includes(filter)) return false;
+    const text = `${item.name} ${item.feeling} ${item.accent ?? ""}`.toLowerCase();
+    return words.every((word) => text.includes(word));
+  };
+  const freeKind = english ? "free" : "builtin";
+  const free = english
+    ? (gold ? [] : freeVoiceChoices())
+    : (SUPERTONIC_SPEECH_LANGUAGES.has(language) ? freeMultilingualChoices() : []);
+  const available = free.filter((item) => matches(item, freeKind, "Free"));
+  const premium = goldVoiceChoices(language, catalog ?? [], popularity).filter((item) => matches(item, "builtin", "Gold"));
+  const myVoices = (english ? clones?.voices ?? [] : []).filter((item) => item.status === "active")
+    .map((item): VoiceChoice => ({ id: phononVoiceRef(item.id), name: item.name, feeling: "Personal", gender: "neutral" }))
+    .filter((item) => matches(item, "clone", "My voices"));
+  const filters = ["All", "Favorites", ...(!gold && english ? ["Free", "Gold"] : []), "female", "male",
+    ...(english ? ["character", "My voices"] : [])];
+  function changeResults() {
+    stopPreview();
+    results.current?.scrollTo(0, 0);
+  }
 
   return <div className={styles.settingsBackdrop} inert={suspended} aria-hidden={suspended} onMouseDown={onClose}>
     <div className={`${styles.voicePopover} ${styles.voiceSelector}`} role="dialog" aria-modal="true" aria-label="Voice selection"
       onMouseDown={(event) => event.stopPropagation()}>
       <div className={styles.voiceSelectorHeader}>
         <h2>Choose a voice</h2>
-        <button type="button" onClick={onClose} aria-label="Back to audio settings">✕</button>
+        <button type="button" onClick={onClose} aria-label="Back to audio settings"><ReaderIcon name="close" /></button>
+        <label className={styles.voiceSearch}>
+          <ReaderIcon name="search" />
+          <input type="search" aria-label="Search voices" placeholder="Search by name, tone or accent" value={search}
+            onChange={(event) => { changeResults(); setSearch(event.target.value); }} />
+        </label>
+        <div className={styles.voiceFilters} role="group" aria-label="Filter voices">
+          {filters.map((name) => <button key={name} type="button" aria-pressed={name === filter}
+            aria-label={name === "Gold" ? "Gold" : undefined}
+            onClick={() => { changeResults(); setFilter(name); }}>
+            {name === "Gold" ? <VoiceCrown /> : name === "character" ? "Characters" : name[0].toUpperCase() + name.slice(1)}
+          </button>)}
+        </div>
       </div>
       {previewError && <p className={styles.voicePreviewError} role="alert">{previewError}</p>}
 
-      {language === "en" && <section className={styles.voiceCloneSpotlight} aria-label="Your custom voices">
-        <div><h3>Your custom voices</h3><p>Create custom voices for your audio.</p></div>
-        <button type="button" onClick={onClone}>
-          {!session ? "Sign in to create" : gold ? "Create custom voice" : "Manage custom voices · Gold"}
-        </button>
-        {myVoices.length > 0 && <div className={styles.voiceGrid}>
-          {myVoices.map((item) => choice({ id: phononVoiceRef(item.id), name: item.name, feeling: "Personal", gender: "neutral" }, "clone", !gold))}
-        </div>}
-        {clones && !myVoices.length && <small>{gold ? "No custom voices yet." : "Your custom voices are ready when you have Gold."}</small>}
-      </section>}
+      <div className={styles.voiceResults} ref={results}>
+        {english && (myVoices.length > 0 || filter === "My voices" || filter === "All" && !search) &&
+          <section className={styles.voiceCloneSpotlight} aria-label="Your custom voices">
+            <div><h3>Your custom voices</h3><p>Create custom voices for your audio.</p></div>
+            <button type="button" onClick={onClone} aria-label={session && !gold ? "Manage custom voices · Gold" : undefined}>
+              {!session ? "Sign in to create" : gold ? "Create custom voice" : <>Manage custom voices <VoiceCrown /></>}
+            </button>
+            {myVoices.length > 0 && <div className={styles.voiceGrid}>
+              {myVoices.map((item) => choice(item, "clone", !gold))}
+            </div>}
+          </section>}
 
-      {!gold && <section className={styles.voiceSection} aria-label="Free voices">
-        <div className={styles.voiceSectionTitle}><h3>Free voices</h3></div>
-        <div className={styles.voiceGrid}>{available.map((item) => choice(item, language === "en" ? "free" : "builtin"))}</div>
-      </section>}
+        {available.length > 0 && <section className={styles.voiceSection} aria-label="Free voices">
+          <div className={styles.voiceSectionTitle}><h3>Free voices</h3></div>
+          <div className={styles.voiceGrid}>{available.map((item) => choice(item, freeKind))}</div>
+        </section>}
 
-      <section className={styles.voiceSection} aria-label="Gold voices">
-        <div className={styles.voiceSectionTitle}><h3>Gold voices</h3></div>
-        <div className={styles.voiceGrid}>
-          {language === "en" && published.map((item) => choice({ id: catalogVoiceRef(item.id), name: item.name,
-            feeling: item.feeling, gender: item.gender }, "catalog", !gold))}
-          {builtins.map((item) => choice(item, "builtin", !gold))}
-          {language === "en" && phonon.map((item) => choice({ id: catalogVoiceRef(item.id), name: item.name,
-            feeling: item.feeling, gender: item.gender }, "catalog", !gold))}
-        </div>
-        {language === "en" && (catalogError ? <p>Some voices could not load. Close and reopen to retry.</p>
+        {premium.length > 0 && <section className={styles.voiceSection} aria-label="Gold voices">
+          <div className={styles.voiceSectionTitle}><h3 aria-label="Gold voices"><VoiceCrown /> Voices</h3><span>Most popular first</span></div>
+          <div className={styles.voiceGrid}>
+            {premium.map((item) => choice(item, isCatalogVoice(item.id) ? "catalog" : "builtin", !gold))}
+          </div>
+        </section>}
+        {!available.length && !premium.length && !myVoices.length && <p role="status">
+          {filter === "Favorites" && !search ? "Tap a heart to save a voice here." : "No matching voices."}
+        </p>}
+        {english && (catalogError ? <p>Some voices could not load. Close and reopen to retry.</p>
           : !catalog ? <p>Loading voices…</p> : null)}
-      </section>
-
+      </div>
     </div>
   </div>;
 }

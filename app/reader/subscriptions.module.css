@@ -142,6 +142,19 @@ main[data-theme="dark"] .add input, main[data-theme="dark"] .filters select, mai
   border-color: rgba(163, 188, 255, .18);
 }
 main[data-theme="dark"] .add input::placeholder { color: #7d90b7; }
+main[data-theme="dark"] .hub .filters .search {
+  color: #93a5c8;
+  background: rgba(5, 10, 24, .55);
+  border-color: rgba(163, 188, 255, .18);
+}
+main[data-theme="dark"] .backdrop .hub .filters .search input[type="search"] { color: #f2f7ff; background: transparent; border: 0; }
+main[data-theme="dark"] .backdrop .hub .filters .search input[type="search"]:focus-visible { outline: 0; }
+main[data-theme="dark"] .hub .filters .search input::placeholder { color: #7d90b7; }
+main[data-theme="dark"] .hub .filters .search:focus-within {
+  outline: none;
+  border-color: rgba(140, 170, 255, .45);
+  box-shadow: 0 0 0 3px rgba(96, 132, 255, .16);
+}
 main[data-theme="dark"] .preview:not(:empty) { color: #b8cdff; background: rgba(108, 142, 255, .14); }
 main[data-theme="dark"] .examples span + span { color: #c9d9f5; background: rgba(255, 255, 255, .06); }
 main[data-theme="dark"] .hub :is(.error, .note), main[data-theme="dark"] .notice { color: #b8cdff; background: rgba(108, 142, 255, .14); }

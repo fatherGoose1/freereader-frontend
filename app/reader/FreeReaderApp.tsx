@@ -7,7 +7,8 @@ import ListeningBook from "./ListeningBook";
 import { browseGutenberg, downloadGutenbergBook, gutenbergDetails, gutenbergLanguageName, type GutenbergDetails } from "./gutenberg";
 import { isPausedArchiveUrl } from "./pausedSources";
 import { chunkText, parseFile, parsePastedText, parseSubscriptionText, parseWebLink, urlFileTypeHint } from "./importers";
-import { allItems, license, type Article, type Source } from "./subscriptions";
+import { allItems, feedFolder, license, type Article, type Source } from "./subscriptions";
+import FeedFolderPosts from "./FeedFolderPosts";
 import { READING_CHUNK_REVISION, rechunkPdfBook } from "./readingChunks";
 import { PDF_NARRATION_REVISION, pdfTextFingerprint, refreshPdfNarration } from "./pdfNarration";
 import { asImportError, failureCategory, importFailureProperties, ImportError, type ImportFileType, type ImportStage } from "./importErrors";
@@ -56,7 +57,7 @@ import { christmasOfferLive } from "./christmasOffer";
 import { useChristmasOfferLive } from "./useChristmasOfferLive";
 import PhononDialog from "./PhononDialog";
 import VoiceSelectionDialog from "./VoiceSelectionDialog";
-import { listPhononCatalog, listPhononVoices, type PhononCatalog, type PhononCatalogVoice } from "./phonon";
+import { listPhononCatalog, listPhononVoices, type PhononCatalog, type PublishedCatalog } from "./phonon";
 import { currentSessionAccessToken } from "./authToken";
 import ReaderAccountMenu from "./ReaderAccountMenu";
 import OAuthButton from "./OAuthButton";
@@ -532,7 +533,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   const [billingSource, setBillingSource] = useState<"stripe" | "apple" | "license">("stripe");
   const [planReady, setPlanReady] = useState(false);
   const [phononCatalog, setPhononCatalog] = useState<PhononCatalog | null>(null);
-  const [goldCatalog, setGoldCatalog] = useState<PhononCatalogVoice[] | null>(null);
+  const [goldCatalog, setGoldCatalog] = useState<PublishedCatalog | null>(null);
   const [goldCatalogError, setGoldCatalogError] = useState(false);
   const [upgradeWall, setUpgradeWall] = useState<Paywall | null>(null);
   const upgradeOpen = !!upgradeWall;
@@ -800,7 +801,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     : isLightVoice(voice) && voice !== "af_heart" ? "af_heart" : voice === PUBLIC_PARKER_VOICE
       ? catalogVoiceRef(PUBLIC_PARKER_VOICE.slice(7)) : voiceForLanguage(voice, narrationLanguage);
   const narrationVoiceName = isCatalogVoice(narrationVoice)
-    ? goldCatalog?.find((item) => catalogVoiceRef(item.id) === narrationVoice)?.name ?? "Phonon voice"
+    ? goldCatalog?.voices.find((item) => catalogVoiceRef(item.id) === narrationVoice)?.name ?? "Phonon voice"
     : isPhononVoice(narrationVoice)
       ? phononCatalog?.voices.find((item) => phononVoiceRef(item.id) === narrationVoice)?.name ?? "Custom voice"
       : freeEnglish ? LIGHT_VOICES.find(([id]) => id === narrationVoice)?.[1] ?? "Heart (free)"
@@ -1105,7 +1106,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   }, [panel, session?.user.id, managed]);
 
   useEffect(() => {
-    if ((panel !== "voice" && panel !== "voicePicker" && panel !== "readingSettings") || narrationLanguage !== "en") return;
+    if (panel !== "voice" && panel !== "voicePicker" && panel !== "readingSettings") return;
     let active = true;
     setGoldCatalogError(false);
     void listPhononCatalog().then((catalog) => { if (active) setGoldCatalog(catalog); })
@@ -2137,20 +2138,53 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     }
   }
 
+  async function ensureFeedFolder(folder: LibraryFolder, signal: AbortSignal) {
+    signal.throwIfAborted();
+    const stored = folders.find((entry) => entry.id === folder.id);
+    if (stored && stored.name === folder.name && !stored.parentId && stored.driveOwnerId === folder.driveOwnerId) return;
+    const updated = { ...folder, createdAt: stored?.createdAt ?? folder.createdAt, updatedAt: new Date().toISOString() };
+    await saveFolder(updated);
+    signal.throwIfAborted();
+    libraryChanged();
+    setFolders((current) => [...current.filter((entry) => entry.id !== updated.id), updated]);
+  }
+
+  async function selectFolder(folder: LibraryFolder) {
+    const signal = driveSession.current?.signal;
+    try {
+      if (signal && notifications.feedFolders.has(folder.id)) await ensureFeedFolder(folder, signal);
+      setActiveFolderId(folder.id);
+      setLibrarySearch("");
+    } catch {
+      if (!signal?.aborted) setMessage("The folder could not be saved.");
+    }
+  }
+
   async function openSubscription(item: Article, source: Source, text: string, signal: AbortSignal) {
     if (!session || !libraryLoaded) throw new Error("Your library is still loading. Try again in a moment.");
     const identifier = `feed:${item.id}`;
     const existing = books.find((book) => book.sourceIdentifier === identifier && book.driveOwnerId === session.user.id);
-    signal.throwIfAborted();
-    if (existing) return openBook(existing);
-    const parsed = parseSubscriptionText(text, item.title);
-    const book = makeBook({ ...parsed, author: item.author || source.title }, source.title, new Blob([text]).size, identifier);
-    book.driveOwnerId = session.user.id;
-    book.sourceUrl = item.url ?? undefined;
-    await saveBook(book);
-    signal.throwIfAborted();
-    libraryChanged();
-    setBooks((current) => [book, ...current]);
+    const folder = await feedFolder(session.user.id, source);
+    await ensureFeedFolder(folder, signal);
+    let book: LibraryBook;
+    if (existing?.parentId) {
+      book = existing;
+    } else {
+      if (existing) {
+        book = { ...existing, parentId: folder.id, updatedAt: new Date().toISOString() };
+      } else {
+        const parsed = parseSubscriptionText(text, item.title);
+        book = makeBook({ ...parsed, author: item.author || source.title }, source.title, new Blob([text]).size, identifier, folder.id);
+        book.driveOwnerId = session.user.id;
+        book.sourceUrl = item.url ?? undefined;
+      }
+      await saveBook(book);
+      signal.throwIfAborted();
+      libraryChanged();
+      setBooks((current) => [book, ...current.filter((entry) => entry.id !== book.id)]);
+    }
+    setActiveFolderId(folder.id);
+    setLibrarySearch("");
     await openBook(book);
   }
 
@@ -3095,12 +3129,14 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
 
   async function moveBookToFolder(book: LibraryBook, parentId?: string) {
     const updated = { ...book, parentId, updatedAt: new Date().toISOString() };
+    const feed = parentId ? notifications.feedFolders.get(parentId) : undefined;
     try {
+      if (feed && driveSession.current) await ensureFeedFolder(feed.folder, driveSession.current.signal);
       await saveBook(updated);
       libraryChanged();
       setBooks((current) => current.map((value) => value.id === book.id ? updated : value));
       setOrganizingBook(null);
-      const destination = parentId ? folders.find((folder) => folder.id === parentId)?.name : undefined;
+      const destination = feed?.folder.name ?? folders.find((folder) => folder.id === parentId)?.name;
       setMessage(destination
         ? `${book.title} was moved to ${destination}.`
         : `${book.title} was removed from its folder.`);
@@ -3336,7 +3372,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
             invalidateReadingAudio();
           }} onClose={() => setPanel(null)} />}
         {panel === "voicePicker" && <VoiceSelectionDialog language={narrationLanguage} selected={narrationVoice} gold={enhanced} suspended={upgradeOpen}
-          session={session} clones={phononCatalog} catalog={goldCatalog} catalogError={goldCatalogError}
+          session={session} clones={phononCatalog} catalog={goldCatalog?.voices ?? null} popularity={goldCatalog?.popularity} catalogError={goldCatalogError}
           onSelect={(selectedVoice) => { changeDefaultVoice(narrationLanguage, selectedVoice); setPanel("voice"); }}
           onClone={() => { pausePlayback(); setPanel("clone"); }}
           onUpgrade={() => openUpgrade("premium_voice_selected")} onClose={() => setPanel("voice")} />}
@@ -3402,8 +3438,9 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     );
   }
 
+  const activeFeed = activeFolderId ? notifications.feedFolders.get(activeFolderId) : undefined;
   const activeFolder = activeFolderId
-    ? folders.find((folder) => folder.id === activeFolderId)
+    ? activeFeed?.folder ?? folders.find((folder) => folder.id === activeFolderId)
     : undefined;
   const folderBooks = activeFolderId
     ? books.filter((book) => book.parentId === activeFolderId)
@@ -3423,7 +3460,10 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   const continueProgress = continueBook && !activeFolderId && !search ? readingProgress(continueBook) : 0;
   const childFolders = folders.filter((folder) => folder.parentId === (activeFolderId ?? undefined));
   const fileCounts = folderFileCounts(books, folders);
-  const folderList = orderedFolders(folders);
+  const folderList = orderedFolders([
+    ...folders.filter((folder) => !notifications.feedFolders.has(folder.id)),
+    ...Array.from(notifications.feedFolders.values(), ({ folder }) => folder),
+  ]);
   const parentFolder = activeFolder?.parentId
     ? folders.find((folder) => folder.id === activeFolder.parentId)
     : undefined;
@@ -3475,11 +3515,13 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
                   className={styles.folderNavItem}
                   style={{ paddingLeft: `${9 + folderDepth(folder, folders) * 13}px` }}
                   aria-current={activeFolderId === folder.id ? "true" : undefined}
-                  onClick={() => { setActiveFolderId(folder.id); setLibrarySearch(""); }}
+                  onClick={() => void selectFolder(folder)}
                 >
-                  <ReaderIcon name="folder" />
+                  <ReaderIcon name={notifications.feedFolders.has(folder.id) ? "subscriptions" : "folder"} />
                   <span className={styles.folderName}>{folder.name}</span>
-                  <FileCount count={fileCounts.get(folder.id) ?? 0} />
+                  {notifications.feedFolders.has(folder.id)
+                    ? <span aria-label={`${notifications.feedFolders.get(folder.id)!.source.unread} unread`}>{notifications.feedFolders.get(folder.id)!.source.unread}</span>
+                    : <FileCount count={fileCounts.get(folder.id) ?? 0} />}
                 </button>
               )) : <p className={styles.folderEmpty}>No folders yet.</p>}
             </nav>
@@ -3529,7 +3571,10 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
                 <h2>{search ? "Search results" : activeFolder?.name ?? "Saved reading"} <span>{visibleBooks.length}</span></h2>
               </div>
               <div className={styles.folderHeadingActions}>
-                {activeFolder && <button type="button" className={styles.deleteFolderButton} onClick={() => { setFolderDeleteError(""); setPanel("deleteFolder"); }}>Delete folder</button>}
+                {activeFeed ? <button type="button" className={styles.updateSubscriptionButton} onClick={() => {
+                  setFeedFilters({ ...allItems, source: activeFeed.source.id });
+                  setPanel("subscriptions");
+                }}>Update subscription</button> : activeFolder && <button type="button" className={styles.deleteFolderButton} onClick={() => { setFolderDeleteError(""); setPanel("deleteFolder"); }}>Delete folder</button>}
               </div>
             </div>
             <div className={styles.filterRow}>
@@ -3567,7 +3612,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
                 );
               })}
             </div>
-          ) : search ? (
+          ) : activeFeed ? null : search ? (
             <div className={styles.emptyLibrary}><ReaderIcon name="search" /><h2>No matching reading</h2><p>Try another title or author.</p><button onClick={() => setLibrarySearch("")}>Clear search</button></div>
           ) : activeFolder ? (
             <div className={styles.emptyLibrary}>
@@ -3589,6 +3634,9 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
               <button type="button" aria-label="Next page" disabled={paginatedBooks.page === paginatedBooks.pageCount} onClick={() => changeLibraryPage(paginatedBooks.page + 1)}><ReaderIcon name="arrow" /></button>
             </nav>
           )}
+          {activeFeed && libraryLoaded && session && <FeedFolderPosts key={activeFeed.folder.id}
+            source={activeFeed.source} token={session.access_token} onOpen={openSubscription}
+            search={search} saved={new Set(folderBooks.map((book) => book.sourceIdentifier))} />}
           {(busy || message) && <div className={styles.libraryFootnote} role="status">{busy && <span className={styles.addSpinner} />} {message}</div>}
         </section>
 
@@ -3634,17 +3682,17 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
               </button>
               <button onClick={() => { setPanel(null); setScanOpen(true); }}><span className={styles.addChoiceIcon}><ReaderIcon name="scan" /></span><span><strong>Scan Pages</strong><small>Photograph and recognize printed text</small></span><i>&gt;</i></button>
               <button onClick={() => setPanel("url")}>
-                <span className={`${styles.addChoiceIcon} ${styles.webChoiceIcon}`}><ReaderIcon name="link" /></span>
+                <span className={styles.addChoiceIcon}><ReaderIcon name="link" /></span>
                 <span><strong>Web Link</strong><small>Import an article from the web</small></span>
                 <i>&gt;</i>
               </button>
               <button onClick={() => setPanel("paste")}>
-                <span className={`${styles.addChoiceIcon} ${styles.pasteChoiceIcon}`}><ReaderIcon name="text" /></span>
+                <span className={styles.addChoiceIcon}><ReaderIcon name="text" /></span>
                 <span><strong>Insert Text</strong><small>Paste or type content directly</small></span>
                 <i>&gt;</i>
               </button>
               <button onClick={openGutenbergBrowser}>
-                <span className={`${styles.addChoiceIcon} ${styles.gutenbergChoiceIcon}`}><ReaderIcon name="book" /></span>
+                <span className={styles.addChoiceIcon}><ReaderIcon name="book" /></span>
                 <span><strong>Free Books</strong><small>Indie and public domain books</small></span>
                 <i>&gt;</i>
               </button>
