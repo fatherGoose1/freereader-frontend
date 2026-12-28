@@ -67,6 +67,7 @@ export default function VoiceSelectionDialog({ language, selected, gold, suspend
     if (previewing) return;
     setPreviewError("");
     if (playingId === id) { audioRef.current?.pause(); setPlayingId(null); return; }
+    if (kind === "free") { playSample(id, `/voice-previews/free/${id}__en.m4a`); return; }
     if (kind === "builtin") { playSample(id, voicePreviewPath(id, language)); return; }
     if (kind === "catalog") {
       const entry = catalog?.find((item) => catalogVoiceRef(item.id) === id);
@@ -79,12 +80,7 @@ export default function VoiceSelectionDialog({ language, selected, gold, suspend
       const token = await currentSessionAccessToken();
       if (!token) throw new Error("Sign in to listen to a voice sample.");
       let response: Response;
-      if (kind === "free") {
-        response = await fetch("/api/lite-tts-test", { method: "POST",
-          headers: { "Content-Type": "application/json", "X-FreeReader-User-Token": token,
-            "X-FreeReader-Context": JSON.stringify(telemetryContext("audiobook")) },
-          body: JSON.stringify({ text: SAMPLE, speed: 1, voice: id }) });
-      } else if (kind === "catalog" && catalog?.some((item) => catalogVoiceRef(item.id) === id && item.kind === "published")) {
+      if (kind === "catalog" && catalog?.some((item) => catalogVoiceRef(item.id) === id && item.kind === "published")) {
         response = await fetch("/api/public-phonon-tts", { method: "POST",
           headers: { "Content-Type": "application/json", "X-FreeReader-User-Token": token,
             "X-FreeReader-Context": JSON.stringify(telemetryContext("audiobook")) },

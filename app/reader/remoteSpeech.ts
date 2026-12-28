@@ -127,13 +127,13 @@ export class RemoteSpeechClient {
         if (voiceName) body.voice_name = voiceName;
       }
       const userToken = await currentSessionAccessToken();
-      if (!userToken) throw new Error("sign_in_required");
+      if (!userToken && options?.source !== "audiobook") throw new Error("sign_in_required");
       const response = await fetch("/api/tts", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "X-FreeReader-Context": JSON.stringify(telemetryContext(options?.source)),
-          "X-FreeReader-User-Token": userToken,
+          ...(userToken ? { "X-FreeReader-User-Token": userToken } : {}),
         },
         body: JSON.stringify(body),
         signal: controller.signal,

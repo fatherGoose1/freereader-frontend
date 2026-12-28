@@ -12,7 +12,7 @@ export default function PrivacyPolicy() {
   return (
     <LegalPage
       title="FreeReader Privacy Policy"
-      updated="October 28, 2026"
+      updated="December 28, 2026"
       intro="FreeReader is the name used across our iOS app, web reader, and Chrome extension. This policy explains the limited information these products handle."
     >
       <h2>1. Who we are</h2>
@@ -47,6 +47,15 @@ export default function PrivacyPolicy() {
         information under its own privacy policy.
       </p>
       <p>
+        To enforce the web reader’s 15-minute daily guest limit across tabs, we
+        use a first-party cookie that expires at midnight UTC. We create a
+        daily identifier from your IP address, browser user agent, and primary
+        language, or from your installation identifier if the IP address is
+        unavailable. We store the identifier and generated audio duration for
+        this limit. Browsers with the same settings on a shared network may
+        share an allowance, including in private browsing.
+      </p>
+      <p>
         The FreeReader Chrome extension processes visible page text locally to
         apply your saved appearance settings while its panel is open. It sends
         readable passages, not the full HTML page, to our speech service only
@@ -56,7 +65,7 @@ export default function PrivacyPolicy() {
         held temporarily for playback. An installation-specific random identifier
         and authentication credential are kept in Chrome extension storage to
         enforce listening limits and subscription access. They survive extension
-        updates but may be lost on uninstall. We do not use browser fingerprinting.
+        updates but may be lost on uninstall. The extension does not use browser fingerprinting.
       </p>
 
       <h2>3. Account sign-in and library sync</h2>

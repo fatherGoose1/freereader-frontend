@@ -87,7 +87,7 @@ export default function Home() {
           </p>
           <h3>Is FreeReader free?</h3>
           <p>
-            Yes. Listen for up to one hour a day for free. <Link href="/pricing">FreeReader Gold</Link> gives you
+            Yes. Listen on the web for 15 minutes a day as a guest or sign in for one free hour a day. <Link href="/pricing">FreeReader Gold</Link> gives you
             unlimited audiobook listening for $39 per year or $5 per month.
           </p>
           <h3>Does FreeReader help with dyslexia and ADHD?</h3>
@@ -133,7 +133,7 @@ export default function Home() {
         <div className="wrap final-cta-inner">
           <span className="eyebrow">Ready when you are</span>
           <h2>Bring anything.<br />Hear it anywhere.</h2>
-          <p>Start with one free hour every day. Your books, documents, articles, and feeds — one listening feed, wherever you are.</p>
+          <p>Start listening without an account. Sign in for one free hour every day.</p>
           <div className="final-actions">
             <Link className="button" href="/reader/audiobooks">Start listening <ArrowIcon /></Link>
             <AppDownloadButtons />

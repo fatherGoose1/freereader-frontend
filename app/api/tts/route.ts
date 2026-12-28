@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { guestListening } from "../guestListening";
 import { normalizeCapitalization } from "../../reader/speechText";
 import { isLightVoice } from "../../reader/voices";
 
@@ -48,8 +49,14 @@ export async function POST(request: Request) {
   if (!token) return NextResponse.json({ error: "speech_not_configured" }, { status: 503 });
   const upstreamContext = (request.headers.get("x-freereader-context") ?? "").slice(0, 2048);
   const upstreamUser = (request.headers.get("x-freereader-user-token") ?? "").slice(0, 4096);
+  let guest;
   if (!upstreamUser) {
-    return NextResponse.json({ error: "sign_in_required" }, { status: 401 });
+    let context;
+    try { context = JSON.parse(upstreamContext); } catch { /* Reject missing or malformed context below. */ }
+    if (context?.source !== "audiobook" || typeof context.installation_id !== "string") {
+      return NextResponse.json({ error: "sign_in_required" }, { status: 401 });
+    }
+    guest = guestListening(request, context.installation_id, token);
   }
 
   let response: Response;
@@ -65,6 +72,7 @@ export async function POST(request: Request) {
         "Content-Type": "application/json",
         ...(upstreamContext ? { "X-FreeReader-Context": upstreamContext } : {}),
         ...(upstreamUser ? { "X-FreeReader-User-Token": upstreamUser } : {}),
+        ...(guest ? { "X-FreeReader-Guest": guest.key } : {}),
         "X-FreeReader-Client": "web",
       },
       body: JSON.stringify(upstreamBody),
@@ -79,10 +87,12 @@ export async function POST(request: Request) {
   }
   if (!response.ok) {
     const payload = await response.text();
-    return new Response(payload, {
+    const result = new NextResponse(payload, {
       status: response.status,
-      headers: { "Content-Type": response.headers.get("Content-Type") ?? "application/json" },
+      headers: { "Content-Type": response.headers.get("Content-Type") ?? "application/json", "Cache-Control": "private, no-store" },
     });
+    guest?.save?.(result);
+    return result;
   }
   const contentType = response.headers.get("Content-Type") ?? "";
   const valid = contentType.startsWith("audio/") || contentType.startsWith("application/zip");
@@ -94,5 +104,7 @@ export async function POST(request: Request) {
     const value = response.headers.get(name);
     if (value) headers.set(name, value);
   }
-  return new Response(response.body, { status: 200, headers });
+  const result = new NextResponse(response.body, { status: 200, headers });
+  guest?.save?.(result);
+  return result;
 }

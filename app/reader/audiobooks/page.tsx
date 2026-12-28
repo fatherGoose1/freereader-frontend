@@ -3,7 +3,7 @@ import FreeReaderApp from "../FreeReaderApp";
 
 export const metadata: Metadata = {
   title: "Audiobook Reader",
-  description: "Listen to EPUBs, PDFs, documents, and articles. One free hour of audiobook audio per day; Gold adds unlimited audio and sync across devices.",
+  description: "Listen to EPUBs, PDFs, documents, and articles for 15 minutes a day as a guest. Sign in for one free hour a day or get unlimited audio with Gold.",
   alternates: { canonical: "/reader/audiobooks" },
 };
 

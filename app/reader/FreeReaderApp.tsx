@@ -103,6 +103,7 @@ const BATCH_MAX_CHARS = 1200;
 // are shown to readers who have not subscribed yet.
 const SHOW_UPGRADE_PROMPTS = true;
 const GOLD_OFFER_PENDING_KEY = "freereader-gold-offer-opt-in-pending";
+const FREE_LISTENING_LOGIN = "freereaderFreeListeningLogin";
 const LICENSE_CODE = /^[A-Z0-9]{8}$/;
 
 function clearPendingLicense() {
@@ -587,6 +588,8 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   const [loginError, setLoginError] = useState("");
   const [usage, setUsage] = useState<Awaited<ReturnType<typeof fetchUsage>> | null>(null);
   const [usageOwner, setUsageOwner] = useState<string | null>(null);
+  const refreshUsage = useRef(() => {});
+  const remainingAudio = useRef<number | undefined>(undefined);
   const [upgradeInterval, setUpgradeInterval] = useState<EnhancedInterval>("yearly");
   const [upgradeError, setUpgradeError] = useState("");
   const [goldOfferActive, setGoldOfferActive] = useState<"gold50" | "gold25" | "christmas" | null>(null);
@@ -789,8 +792,9 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     return () => controller.abort();
   }, [previewGutenberg]);
   const narrationLanguage = selected ? languageForBook(selected) : "en";
-  const freeEnglish = planReady && !isEnhancedPlan(plan) && narrationLanguage === "en";
-  const freeMultilingual = planReady && !isEnhancedPlan(plan) && narrationLanguage !== "en";
+  const freeTier = !session || (planReady && !enhanced);
+  const freeEnglish = freeTier && narrationLanguage === "en";
+  const freeMultilingual = freeTier && narrationLanguage !== "en";
   const narrationVoice = freeEnglish ? isLightVoice(voice) ? voice : "af_heart"
     : freeMultilingual ? isSupertonicVoice(voice) ? voice : "M3"
     : isLightVoice(voice) && voice !== "af_heart" ? "af_heart" : voice === PUBLIC_PARKER_VOICE
@@ -983,27 +987,46 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
 
   // Resolve membership and today's audiobook usage together.
   useEffect(() => {
-    if (managed || !session) { setPlan("free"); setUsage(null); setUsageOwner(null); setBillingSource("stripe"); setPlanReady(true); return; }
-    let cancelled = false;
+    if (!authReady || recoveringPassword) return;
+    remainingAudio.current = undefined;
+    if (managed || !session) {
+      setPlan("free"); setUsage(null); setUsageOwner(null); setBillingSource("stripe"); setPlanReady(true);
+      if (managed) return;
+    } else setPlanReady(false);
+    const owner = session?.user.id ?? null;
+    let latest = 0;
+    let resolved = false;
     // Re-resolve when the tab regains focus so a Gold purchase linked on another
     // device (for example the iOS app) is reflected without a full reload.
     const resolvePlan = () => {
-      fetchUsage(session.access_token)
-        .then((summary) => { if (!cancelled) { setPlan(summary.plan); setUsage(summary); setUsageOwner(session.user.id); setBillingSource(summary.billing_source ?? "stripe"); } })
-         .catch(() => { if (!cancelled) { setPlan("free"); setUsage(null); setUsageOwner(session.user.id); } })
-        .finally(() => { if (!cancelled) setPlanReady(true); });
+      const request = ++latest;
+      void fetchUsage(session?.access_token ?? null)
+        .then((summary) => {
+          if (request !== latest) return;
+          resolved = true;
+          remainingAudio.current = summary.daily_remaining_seconds;
+          setPlan(session ? summary.plan : "free");
+          setUsage(summary);
+          setUsageOwner(owner);
+          setBillingSource(summary.billing_source ?? "stripe");
+        })
+        .catch(() => {
+          if (request === latest && !resolved) { setPlan("free"); setUsage(null); setUsageOwner(owner); }
+        })
+        .finally(() => { if (request === latest) setPlanReady(true); });
     };
-    setPlanReady(false);
+    refreshUsage.current = resolvePlan;
     resolvePlan();
     const refreshOnReturn = () => { if (document.visibilityState === "visible") resolvePlan(); };
     document.addEventListener("visibilitychange", refreshOnReturn);
     window.addEventListener("focus", refreshOnReturn);
     return () => {
-      cancelled = true;
+      latest++;
+      refreshUsage.current = () => {};
       document.removeEventListener("visibilitychange", refreshOnReturn);
       window.removeEventListener("focus", refreshOnReturn);
     };
-  }, [managed, session]);
+  }, [managed, session, authReady, recoveringPassword]);
 
   const claimLicense = useCallback(async (code: string, current: Session) => {
     setRedeemBusy(true);
@@ -1059,8 +1082,12 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     if (isEnhancedPlan(queued)) return;
     const key = `freereader-first-login-gold:${session.user.id}`;
     try {
+      const freeLogin = Number(sessionStorage.getItem(FREE_LISTENING_LOGIN));
+      sessionStorage.removeItem(FREE_LISTENING_LOGIN);
       if (localStorage.getItem(key)) return;
       localStorage.setItem(key, "shown");
+      // This reader just chose the free option on the Gold dialog.
+      if (Date.now() - freeLogin < 600_000) return;
     } catch { /* A private session can still dismiss the modal. */ }
     setLoginOpen(false);
     openUpgrade("first_login");
@@ -1809,26 +1836,37 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     if (goldOfferActive === "christmas") leaveGoldOffer();
   }
 
-  async function beginOAuthSignIn(provider: "google" | "apple") {
+  async function beginOAuthSignIn(provider: "google" | "apple", freeListening = false) {
     const name = provider === "apple" ? "Apple" : "Google";
+    function signInFailure(message: string) {
+      if (offerWall.current) trackPaywall(offerWall.current, "sign_in_failed");
+      if (freeListening) {
+        setUpgradeWall(null);
+        setLoginOpen(true);
+      }
+      setLoginError(message);
+      setMessage(message);
+    }
     const supabase = supabaseClient();
     if (!supabase) {
-      if (offerWall.current) trackPaywall(offerWall.current, "sign_in_failed");
-      setLoginError(`${name} sign-in is unavailable right now.`);
-      setMessage(`${name} sign-in is unavailable right now.`);
+      signInFailure(`${name} sign-in is unavailable right now.`);
       return;
     }
     setLoginError("");
     try {
-      if (goldOfferActive === "gold25" || goldOfferActive === "christmas") sessionStorage.setItem(GOLD_OFFER_RETURN_KEY, goldOfferActive);
+      if (freeListening) {
+        sessionStorage.removeItem("freereaderUpgradePlan");
+        sessionStorage.removeItem(AUTH_PAYWALL_KEY);
+        sessionStorage.removeItem(GOLD_OFFER_PENDING_KEY);
+        sessionStorage.setItem(FREE_LISTENING_LOGIN, String(Date.now()));
+      } else if (goldOfferActive === "gold25" || goldOfferActive === "christmas") sessionStorage.setItem(GOLD_OFFER_RETURN_KEY, goldOfferActive);
       if (redeemCode) rememberPendingLicense(redeemCode);
-      else if (goldOfferActive !== "gold25" && goldOfferActive !== "christmas") sessionStorage.setItem(GOLD_OFFER_PENDING_KEY, String(Date.now()));
+      else if (!freeListening && goldOfferActive !== "gold25" && goldOfferActive !== "christmas") sessionStorage.setItem(GOLD_OFFER_PENDING_KEY, String(Date.now()));
       if (signingInForFeeds && guestFeed) {
         sessionStorage.setItem(PENDING_FEED, JSON.stringify({ address: guestFeed, expires: Date.now() + 300_000 }));
       } else sessionStorage.removeItem(PENDING_FEED);
     } catch {
-      if (offerWall.current) trackPaywall(offerWall.current, "sign_in_failed");
-      setLoginError("Browser storage is unavailable. Please enable it to complete sign-in.");
+      signInFailure("Browser storage is unavailable. Please enable it to complete sign-in.");
       return;
     }
     try {
@@ -1838,11 +1876,12 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       });
       if (error) throw error;
     } catch {
-      if (offerWall.current) trackPaywall(offerWall.current, "sign_in_failed");
-      if (goldOfferActive === "gold25" || goldOfferActive === "christmas") try { sessionStorage.removeItem(GOLD_OFFER_RETURN_KEY); } catch { /* Storage may be unavailable. */ }
-      try { sessionStorage.removeItem(GOLD_OFFER_PENDING_KEY); } catch { /* Storage may be unavailable. */ }
-      setLoginError(`${name} sign-in didn't start. Try again.`);
-      setMessage(`${name} sign-in didn't start. Try again.`);
+      try {
+        sessionStorage.removeItem(FREE_LISTENING_LOGIN);
+        if (goldOfferActive === "gold25" || goldOfferActive === "christmas") sessionStorage.removeItem(GOLD_OFFER_RETURN_KEY);
+        sessionStorage.removeItem(GOLD_OFFER_PENDING_KEY);
+      } catch { /* Storage may be unavailable. */ }
+      signInFailure(`${name} sign-in didn't start. Try again.`);
     }
   }
 
@@ -1877,9 +1916,9 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       }}>×</button>
     </section>
   );
-  const accountButton = !managed && session && <ReaderAccountMenu session={session} plan={plan} billingSource={billingSource}
-    usage={usageOwner === session.user.id ? usage : null}
-    showUpgrade={showUpgradePrompts}
+  const accountButton = !managed && authReady && !recoveringPassword && <ReaderAccountMenu session={session} plan={plan} billingSource={billingSource}
+    usage={usageOwner === (session?.user.id ?? null) ? usage : null}
+    showUpgrade={showUpgradePrompts || !session} onSignIn={signIn} onOpen={() => refreshUsage.current()}
     onUpgrade={() => openUpgrade("account_upgrade_button")} onRedeem={() => { setRedeemError(""); setRedeemInput(""); setRedeemOpen(true); }}
     onSignOut={() => void signOut()} />;
   const upgradeFab = showUpgradePrompts && !upgradeOpen && (
@@ -1889,6 +1928,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   );
   const upgradeDialog = !managed && !recoveringPassword && upgradeWall && <GoldDialog wall={upgradeWall} session={session} initialInterval={upgradeInterval} initialError={upgradeError}
     onChristmasTrial={christmasEligible ? claimChristmasTrial : undefined} showTrial={usage?.christmas_trial_eligible !== false}
+    onFreeSignIn={() => void beginOAuthSignIn("google", true)}
     onClose={dismissUpgrade} />;
   const redeemDialog = redeemOpen && session && <div className={styles.modalBackdrop} onMouseDown={() => !redeemBusy && setRedeemOpen(false)}>
     <form className={`${styles.modal} ${styles.goldModal}`} role="dialog" aria-modal="true" aria-label="Redeem a code"
@@ -1930,7 +1970,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
   const loginDialog = !recoveringPassword && loginOpen && !session && <div className={styles.modalBackdrop} onMouseDown={closeLogin}>
     <div className={`${styles.modal} ${styles.goldModal}`} role="dialog" aria-modal="true" aria-label={signingInForFeeds ? "Sign in to follow feeds" : "Sign in to generate audio"} onMouseDown={(event) => event.stopPropagation()}>
       <button className={styles.goldClose} type="button" aria-label="Close" onClick={closeLogin}><ReaderIcon name="close" /></button>
-      <h2>{signingInForFeeds ? "Sign in to follow feeds" : christmasClaim ? "Sign in for your Christmas trial" : redeemCode ? "Sign in to redeem your code" : "Sign in to listen"}</h2>
+      <h2>{signingInForFeeds ? "Sign in to follow feeds" : christmasClaim ? "Sign in for your Christmas trial" : redeemCode ? "Sign in to redeem your code" : "Sign in for more listening time"}</h2>
       <p>{signingInForFeeds ? "Keep your feeds and unread posts in sync across devices." : christmasClaim ? "First-time Gold subscribers get 1 month free on the yearly plan, then $39/year unless canceled." : "Sign in to generate up to 1 hour of audio each day."}</p>
       {loginError && <p role="alert">{loginError}</p>}
       <div className={styles.oauthButtons}>
@@ -2444,7 +2484,6 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     const language = languageForBook(book);
     const passages = readingPassages(book);
     const text = passages[index].text;
-    const freeTier = planReady && !isEnhancedPlan(plan);
     // Free English uses the light voices; free non-English uses the free
     // Supertonic voices (served by the multilingual worker). Gold keeps the
     // full selection.
@@ -2460,10 +2499,6 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     if (cached) {
       return { blob: cached, provider: route.provider, model: route.model, cached: true, duration: 0,
         wordTimings: await getWordTimings(key) };
-    }
-    if (!session) {
-      setLoginOpen(true);
-      throw new SpeechCancelledError("Sign in to generate audio.");
     }
     const existing = pendingAudio.current.get(key);
     if (existing) {
@@ -2490,7 +2525,9 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
     if (route.provider === "Server") {
       // Batch consecutive passages so runs of short chunks share one backend round trip.
       // Until audio exists, request a single passage so playback can start sooner.
-      const maxBlocks = audioPrimed.current ? BATCH_MAX_BLOCKS : 1;
+      // Near the daily cap a second passage could prevent the first from fitting.
+      const nearLimit = !enhanced && (remainingAudio.current ?? Infinity) < 120;
+      const maxBlocks = audioPrimed.current && !nearLimit ? BATCH_MAX_BLOCKS : 1;
       const batch: Array<{ index: number; key: string; text: string; isHeading: boolean }> = [];
       let characters = 0;
       for (let cursor = index; cursor < book.blocks.length && batch.length < maxBlocks; cursor += 1) {
@@ -2509,7 +2546,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
         selectedVoice, steps, onStatus, speechRate, language, () => request.isCurrent(), "audiobook", enhanced, freeLite,
       ).then(async ({ parts, route: actualRoute }) => {
         if (parts.length !== batch.length) throw new Error("Speech batch size did not match the request.");
-        if (session) void fetchUsage(session.access_token).then(setUsage).catch(() => {});
+        refreshUsage.current();
         audioPrimed.current = true;
         return Promise.all(batch.map(async (item, position) => {
           const part = parts[position];
@@ -2534,7 +2571,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
 
     const promise = synthesize(text, selectedVoice, steps, onStatus, block.isHeading, speechRate, language,
       () => request.isCurrent(), "audiobook", undefined, enhanced, freeLite).then(async ({ blob, duration, provider, generationStartedAt, wordTimings, route: actualRoute }) => {
-      if (session) void fetchUsage(session.access_token).then(setUsage).catch(() => {});
+      refreshUsage.current();
       // A failed Kokoro request may have completed with Supertonic. Cache its real variant.
       const partKey = await audioCacheKey(book, index, actualRoute, text);
       if (wordTimings) await saveWordTimings(partKey, wordTimings);
@@ -2568,14 +2605,18 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
         }
         if (bufferedSeconds >= 30) return;
       } catch (error) {
-        if (error instanceof Error && error.message === "daily_audio_limit_reached") {
-          openUpgrade("daily_listening_limit_reached");
-          setMessage("You've used your 1 hour of free audio today. Upgrade for unlimited audio.");
-          if (session) void fetchUsage(session.access_token).then(setUsage).catch(() => {});
-        }
+        // Let the current passage finish. Only prompt when playback needs more audio.
+        if (error instanceof Error && error.message === "daily_audio_limit_reached") refreshUsage.current();
         return;
       }
     }
+  }
+
+  function dailyLimitReached() {
+    openUpgrade("daily_listening_limit_reached");
+    setMessage(session ? "You've used your 1 hour of free audio today. Upgrade for unlimited audio."
+      : "You've reached today's 15-minute guest limit. Sign in for 1 hour a day or get unlimited audio with Gold.");
+    refreshUsage.current();
   }
 
   function pausePlayback() {
@@ -2715,12 +2756,9 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
       if (!isCurrent()) return;
       pausePlayback();
       if (error instanceof Error && error.message === "daily_audio_limit_reached") {
-        openUpgrade("daily_listening_limit_reached");
-        setMessage("You've used your 1 hour of free audio today. Upgrade for unlimited audio.");
-        void fetchUsage(session!.access_token).then(setUsage).catch(() => {});
+        dailyLimitReached();
       } else if (error instanceof Error && error.message === "sign_in_required") setLoginOpen(true);
-      else if (!(error instanceof SpeechCancelledError && error.message === "Sign in to generate audio."))
-        setMessage(error instanceof Error ? error.message : "Speech generation failed.");
+      else setMessage(error instanceof Error ? error.message : "Speech generation failed.");
     } finally {
       if (isCurrent()) setBusy(false);
     }
@@ -3290,7 +3328,8 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
         </div>}
         {panel === "readingSettings" && !managed && <ReadingSettingsPopover book={selected}
           pronunciations={preferences.pronunciations ?? []} voice={narrationVoice}
-          language={narrationLanguage} speed={speechRate} enhanced={enhanced} free={freeEnglish} signedIn={!!session}
+          language={narrationLanguage} speed={speechRate} enhanced={enhanced} free={freeEnglish}
+          onAudioGenerated={() => refreshUsage.current()} onDailyLimit={dailyLimitReached}
           onSave={saveReadingSettings} onBeforePreview={() => { resetPlayback(); cancelNarration(); pendingAudio.current.clear(); }}
           onPronunciations={(pronunciations) => {
             changePreferences((current) => ({ ...current, pronunciations }));

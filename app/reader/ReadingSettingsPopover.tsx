@@ -30,7 +30,8 @@ type Props = {
   speed: number;
   enhanced: boolean;
   free: boolean;
-  signedIn: boolean;
+  onAudioGenerated: () => void;
+  onDailyLimit: () => void;
   onSave: (options: ReadingOptions) => Promise<void>;
   onPronunciations: (entries: Pronunciation[]) => void;
   onBeforePreview: () => void;
@@ -89,7 +90,6 @@ export default function ReadingSettingsPopover(props: Props) {
   async function listen(id: string, text: string) {
     if (preview === id) { stopPreview(); return; }
     stopPreview(); setPreviewError("");
-    if (!props.signedIn) { setPreviewError("Sign in to preview a pronunciation in your selected voice."); return; }
     props.onBeforePreview();
     const request = epoch.current;
     setPreview(id);
@@ -97,6 +97,7 @@ export default function ReadingSettingsPopover(props: Props) {
       router.current ??= new NarrationRouter();
       const result = await router.current.synthesize(text, props.voice, 12, undefined, false, props.speed, language,
         () => epoch.current === request, "audiobook", undefined, props.enhanced, props.free);
+      props.onAudioGenerated();
       if (epoch.current !== request) return;
       url.current = URL.createObjectURL(result.blob);
       const player = new Audio(url.current); audio.current = player;
@@ -106,9 +107,8 @@ export default function ReadingSettingsPopover(props: Props) {
     } catch (error) {
       if (epoch.current !== request) return;
       stopPreview();
-      setPreviewError(error instanceof Error && error.message === "daily_audio_limit_reached"
-        ? "You’ve reached your daily audio limit. Try again when your allowance resets."
-        : error instanceof Error ? error.message : "Preview unavailable. Try again.");
+      if (error instanceof Error && error.message === "daily_audio_limit_reached") props.onDailyLimit();
+      else setPreviewError(error instanceof Error ? error.message : "Preview unavailable. Try again.");
     }
   }
   function cancelEdit() { stopPreview(); setEditing(null); setWord(""); setReplacement(""); setPreviewError(""); }

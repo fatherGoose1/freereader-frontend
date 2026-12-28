@@ -67,13 +67,18 @@ interface TelemetrySession {
   startedAt: number;
 }
 
+let temporaryInstallation: string | undefined;
 function persistentId(): string {
-  let id = localStorage.getItem(INSTALL_KEY);
-  if (!id) {
-    id = crypto.randomUUID();
-    try { localStorage.setItem(INSTALL_KEY, id); } catch { /* storage unavailable */ }
+  try {
+    const stored = localStorage.getItem(INSTALL_KEY);
+    if (stored) return stored;
+    const id = temporaryInstallation ?? crypto.randomUUID();
+    localStorage.setItem(INSTALL_KEY, id);
+    return id;
+  } catch {
+    // Storage restrictions should not prevent guest speech requests.
+    return temporaryInstallation ??= crypto.randomUUID();
   }
-  return id;
 }
 
 function osVersion(): string {

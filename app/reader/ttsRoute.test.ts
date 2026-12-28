@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { POST } from "../api/tts/route";
+import { GET as usage } from "../api/reader-usage/route";
 
 test("landing speech requests let the backend select a voice after detecting language", async (t) => {
   const originalToken = process.env.FREEREADER_TTS_API_TOKEN;
@@ -130,7 +131,7 @@ test("lite is an explicit English Heart opt-in and does not request Kokoro word 
   assert.equal(fetch.mock.callCount(), 2);
 });
 
-test("all signed-in requests use the same audio quality and anonymous requests are rejected", async (t) => {
+test("all signed-in requests use the same audio quality and guests need audiobook context", async (t) => {
   const originalToken = process.env.FREEREADER_TTS_API_TOKEN;
   process.env.FREEREADER_TTS_API_TOKEN = "test-token";
   t.after(() => {
@@ -162,7 +163,65 @@ test("all signed-in requests use the same audio quality and anonymous requests a
     body: JSON.stringify({ text: "Hello reader.", speed: 1, quality: "enhanced" }),
   }));
   assert.equal(anonymous.status, 401);
+  const video = await POST(new Request("http://localhost/api/tts", {
+    method: "POST", headers: { "X-FreeReader-Context": JSON.stringify({ source: "youtube_narration", installation_id: crypto.randomUUID() }) },
+    body: JSON.stringify({ text: "Hello reader.", speed: 1 }),
+  }));
+  assert.equal(video.status, 401);
   assert.equal(bodies.length, 2);
+});
+
+test("guest usage and playback use the same daily server identity across tabs and private windows", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-28T23:59:59Z") });
+  const originalToken = process.env.FREEREADER_TTS_API_TOKEN;
+  process.env.FREEREADER_TTS_API_TOKEN = "test-token";
+  t.after(() => {
+    if (originalToken === undefined) delete process.env.FREEREADER_TTS_API_TOKEN;
+    else process.env.FREEREADER_TTS_API_TOKEN = originalToken;
+  });
+  const keys: (string | null)[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const upstream = new Headers(init?.headers);
+    keys.push(upstream.get("X-FreeReader-Guest"));
+    assert.equal(upstream.has("X-Real-IP"), false);
+    assert.equal(upstream.has("X-FreeReader-User-Token"), false);
+    if (String(input).includes("/usage?")) return Response.json({ plan: "free", daily_budget_seconds: 900 });
+    assert.equal(upstream.get("Authorization"), "Bearer test-token");
+    assert.equal(upstream.get("X-FreeReader-Client"), "web");
+    return Response.json({ error: "daily_audio_limit_reached" }, { status: 403 });
+  });
+  const headers = { "X-Real-IP": "192.0.2.1", "User-Agent": "Browser", "Accept-Language": "en-US,en;q=0.9",
+    "X-FreeReader-Guest": "a".repeat(32) };
+  const getUsage = (overrides = {}) => usage(new Request(`https://www.example/api/reader-usage?installation_id=${crypto.randomUUID()}`,
+    { headers: { ...headers, ...overrides } }));
+  const first = await getUsage();
+  assert.equal(first.status, 200);
+  const cookie = first.headers.get("set-cookie")!;
+  assert.match(cookie, /HttpOnly/i);
+  assert.match(cookie, /Secure/i);
+  assert.doesNotMatch(cookie, /192\.0\.2\.1|Browser/);
+  assert.match(keys[0]!, /^[0-9a-f]{32}$/);
+  assert.notEqual(keys[0], headers["X-FreeReader-Guest"]);
+  const speech = await POST(new Request("https://www.example/api/tts", {
+    method: "POST", headers: { ...headers, "Accept-Language": "en-US",
+      "X-FreeReader-Context": JSON.stringify({ installation_id: crypto.randomUUID(), source: "audiobook" }) },
+    body: JSON.stringify({ texts: ["Hello"], speed: 1, engine: "paradee_lite", language: "en", voice: "af_heart" }),
+  }));
+  assert.equal(speech.status, 403);
+  assert.equal((await speech.json()).error, "daily_audio_limit_reached");
+  assert.equal(keys[1], keys[0]);
+  const changedNetwork = { "X-Real-IP": "192.0.2.2" };
+  await getUsage({ ...changedNetwork, Cookie: cookie.split(";")[0] });
+  assert.equal(keys[2], keys[0]);
+  await getUsage({ ...changedNetwork, Cookie: cookie.split(";")[0].replace(String(keys[0]), "f".repeat(32)) });
+  await getUsage(changedNetwork);
+  assert.notEqual(keys[3], keys[0]);
+  assert.equal(keys[3], keys[4]);
+  t.mock.timers.tick(1000);
+  await getUsage({ Cookie: cookie.split(";")[0] });
+  await getUsage();
+  assert.notEqual(keys[5], keys[0]);
+  assert.equal(keys[5], keys[6]);
 });
 
 test("reader word timings request preserves the audio-and-timings archive", async (t) => {

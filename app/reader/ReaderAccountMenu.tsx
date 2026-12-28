@@ -9,8 +9,9 @@ import { formatRemaining, type UsageSummary } from "./usage";
 import ReaderIcon from "./ReaderIcon";
 import styles from "./reader.module.css";
 
-export default function ReaderAccountMenu({ session, plan, billingSource, usage, showUpgrade, onUpgrade, onRedeem, onSignOut }: {
-  session: Session; plan: string; billingSource: "stripe" | "apple" | "license"; usage: UsageSummary | null; showUpgrade: boolean; onUpgrade: () => void; onSignOut: () => void;
+export default function ReaderAccountMenu({ session, plan, billingSource, usage, showUpgrade, onUpgrade, onRedeem, onSignOut, onSignIn, onOpen }: {
+  session: Session | null; plan: string; billingSource: "stripe" | "apple" | "license"; usage: UsageSummary | null; showUpgrade: boolean; onUpgrade: () => void; onSignOut: () => void;
+  onSignIn: () => void; onOpen: () => void;
   onRedeem: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -18,7 +19,8 @@ export default function ReaderAccountMenu({ session, plan, billingSource, usage,
   const [error, setError] = useState("");
   const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const gold = isEnhancedPlan(plan);
+  const gold = !!session && isEnhancedPlan(plan);
+  const dailyLimit = formatRemaining(usage?.daily_budget_seconds ?? (session ? 3600 : 900));
 
   useEffect(() => {
     if (!open) return;
@@ -34,7 +36,7 @@ export default function ReaderAccountMenu({ session, plan, billingSource, usage,
   }, [open]);
 
   async function manage() {
-    if (busy) return;
+    if (busy || !session) return;
     setBusy(true);
     setError("");
     try {
@@ -48,10 +50,10 @@ export default function ReaderAccountMenu({ session, plan, billingSource, usage,
   return <div className={styles.accountMenu} ref={container}>
     <button ref={trigger} type="button" className={`${styles.accountCircle} ${gold ? styles.goldAccountCircle : ""}`}
       aria-label="Account settings" aria-expanded={open} aria-controls="reader-account-popover"
-      onClick={() => { setError(""); setOpen((value) => !value); }}><ReaderIcon name="user" /></button>
+      onClick={() => { if (!open) onOpen(); setError(""); setOpen((value) => !value); }}><ReaderIcon name="user" /></button>
     {open && <div className={styles.accountPopover} id="reader-account-popover">
-      <strong>{gold ? ENHANCED_TIER_NAME : "Free account"}</strong>
-      <span className={styles.accountEmail}>{accountLabel(session.user)}</span>
+      <strong>{gold ? ENHANCED_TIER_NAME : session ? "Free account" : "Guest"}</strong>
+      {session && <span className={styles.accountEmail}>{accountLabel(session.user)}</span>}
       {gold ? <>
         <small>{billingSource === "license" ? "Gold license" : plan === ENHANCED_PLANS.yearly ? "Yearly plan" : "Monthly plan"}</small>
         {billingSource === "license" ? null : billingSource === "apple" ? <small>Purchased through Apple. Manage or cancel your subscription in iPhone Settings → Subscriptions.</small> : <>
@@ -59,14 +61,17 @@ export default function ReaderAccountMenu({ session, plan, billingSource, usage,
           <small>Change billing, switch plans, or cancel in Stripe.</small>
         </>}
       </> : <>
-        {usage && Number.isFinite(usage.daily_used_seconds) &&
-          <small>Today: {formatRemaining(usage.daily_used_seconds)} of 1 hr of audio used</small>}
-        <button type="button" onClick={() => { setOpen(false); onRedeem(); }}>Redeem a code</button>
+        <small>{usage && Number.isFinite(usage.daily_used_seconds)
+          ? `Today: ${formatRemaining(usage.daily_used_seconds)} of ${dailyLimit} of audio used`
+          : `Daily audio limit: ${dailyLimit}`}</small>
+        {session && <button type="button" onClick={() => { setOpen(false); onRedeem(); }}>Redeem a code</button>}
         {showUpgrade && <button type="button" onClick={() => { setOpen(false); onUpgrade(); }}>Upgrade to {ENHANCED_TIER_NAME}</button>}
       </>}
-      {usage?.administrator_account && <button type="button" onClick={() => { window.location.assign("/reader/admin"); }}>Admin</button>}
+      {session && usage?.administrator_account && <button type="button" onClick={() => { window.location.assign("/reader/admin"); }}>Admin</button>}
       {error && <p role="alert" className={styles.accountError}>{error}</p>}
-      <button type="button" onClick={() => { setOpen(false); onSignOut(); }}>Sign out</button>
+      <button type="button" onClick={() => { setOpen(false); if (session) onSignOut(); else onSignIn(); }}>
+        {session ? "Sign out" : "Sign in for 1 hour a day free"}
+      </button>
     </div>}
   </div>;
 }

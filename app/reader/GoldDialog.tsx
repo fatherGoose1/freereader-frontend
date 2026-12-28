@@ -20,10 +20,11 @@ import ReaderIcon from "./ReaderIcon";
 import OAuthButton from "./OAuthButton";
 import styles from "./reader.module.css";
 
-export default function GoldDialog({ session, wall, onClose, initialInterval = "yearly", initialError = "", onChristmasTrial, showTrial = true }: {
+export default function GoldDialog({ session, wall, onClose, initialInterval = "yearly", initialError = "", onChristmasTrial, showTrial = true, onFreeSignIn }: {
   wall: Paywall;
   session: Session | null; onClose: () => void; initialInterval?: EnhancedInterval; initialError?: string;
   onChristmasTrial?: () => void; showTrial?: boolean;
+  onFreeSignIn: () => void;
 }) {
   const [interval, setInterval] = useState<EnhancedInterval>(initialInterval);
   const [busy, setBusy] = useState(false);
@@ -32,6 +33,7 @@ export default function GoldDialog({ session, wall, onClose, initialInterval = "
   const [prices, setPrices] = useState<Partial<Record<EnhancedInterval, PlanPrice>>>({});
   const [priceErrors, setPriceErrors] = useState<Partial<Record<EnhancedInterval, boolean>>>({});
   const price = prices[interval];
+  const guestLimit = !session && wall.trigger === "daily_listening_limit_reached";
   const trialLabel = onChristmasTrial ? "1-month free trial" : `${ENHANCED_TRIAL_DAYS}-day free trial`;
   const viewed = useRef(false);
   const failedPrices = useRef(new Set<EnhancedInterval>());
@@ -139,18 +141,19 @@ export default function GoldDialog({ session, wall, onClose, initialInterval = "
       >
         <button className={styles.goldClose} type="button" aria-label="Close" onClick={onClose}><ReaderIcon name="close" /></button>
         <h2>{ENHANCED_TIER_NAME}</h2>
-        {signupCount !== null && <p className={styles.goldSignupBadge}>
+        {guestLimit && <p>You’ve reached today’s 15-minute guest limit. Get unlimited listening with Gold.</p>}
+        {!guestLimit && signupCount !== null && <p className={styles.goldSignupBadge}>
           {signupCount} SIGNUPS IN THE LAST 24 HOURS
         </p>}
 
-        <ul className={styles.goldFeatures}>
+        {!guestLimit && <ul className={styles.goldFeatures}>
           {ENHANCED_FEATURES.map((feature) => (
             <li key={feature.title}>
               <span className={styles.goldCrown}><ReaderIcon name="crown" /></span>
               <span><strong>{feature.title}</strong></span>
             </li>
           ))}
-        </ul>
+        </ul>}
 
         <div className={styles.goldToggle} role="group" aria-label="Billing interval">
           <button type="button" aria-pressed={interval === "yearly"} onClick={() => choose("yearly")}>Yearly {showTrial && <small>{trialLabel}</small>}</button>
@@ -168,7 +171,10 @@ export default function GoldDialog({ session, wall, onClose, initialInterval = "
         <button className={`${styles.primaryAction} ${styles.goldCta}`} type="button" disabled={busy || !price} onClick={() => void subscribe()}>
           {busy ? "Opening checkout…" : interval === "yearly" && showTrial ? `Start ${trialLabel}` : `Get ${ENHANCED_TIER_NAME}`}
         </button>
-        {!session && !(onChristmasTrial && interval === "yearly") && <OAuthButton provider="apple" disabled={busy || !price} onClick={() => void subscribe("apple")}>Continue with Apple</OAuthButton>}
+        {guestLimit ? <>
+          <div className={styles.emailAuthDivider}>Or listen free for 1 hour a day</div>
+          <OAuthButton provider="google" disabled={busy} onClick={onFreeSignIn}>Sign in with Google</OAuthButton>
+        </> : !session && !(onChristmasTrial && interval === "yearly") && <OAuthButton provider="apple" disabled={busy || !price} onClick={() => void subscribe("apple")}>Continue with Apple</OAuthButton>}
       </div>
     </div>
   );

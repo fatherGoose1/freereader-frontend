@@ -3,7 +3,15 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { SPEECH_LANGUAGES } from "../languages";
 import { voicesForLanguage } from "./speech";
-import { voicePreviewPath } from "./voices";
+import { LIGHT_VOICES, voicePreviewPath } from "./voices";
+
+test("free English samples are bundled for signed-out previews", async () => {
+  for (const [id] of LIGHT_VOICES) {
+    const audio = await readFile(new URL(`../../public/voice-previews/free/${id}__en.m4a`, import.meta.url));
+    assert.ok(audio.length > 512);
+    assert.equal(audio.toString("ascii", 4, 8), "ftyp");
+  }
+});
 
 test("every supported language and voice has a playable bundled preview", async () => {
   for (const [language] of SPEECH_LANGUAGES) {

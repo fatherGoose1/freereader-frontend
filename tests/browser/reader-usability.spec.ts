@@ -73,6 +73,9 @@ async function signInGoldReader(page: Page) {
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/telemetry", (route) => route.fulfill({ status: 202, json: {} }));
+  await page.route("**/api/reader-usage**", (route) => route.fulfill({ json: {
+    plan: "free", daily_used_seconds: 0, daily_budget_seconds: 900, daily_remaining_seconds: 900,
+  } }));
   await page.route("**/api/billing/price?plan=gold_*", (route) => {
     const yearly = new URL(route.request().url()).searchParams.get("plan") === "gold_yearly";
     return route.fulfill({ status: 200, json: {
@@ -247,10 +250,11 @@ test("email signup stays signed out until the confirmation code is verified", as
   await dialog.getByRole("button", { name: "Create account" }).click();
   await expect(dialog.getByRole("status")).toContainText("Check your email for a confirmation code or link");
   expect(signupRequests).toBe(1);
-  await expect(page.getByRole("button", { name: "Account settings" })).toHaveCount(0);
+  const sidebarSignIn = page.getByRole("complementary", { name: "Library sidebar" }).getByRole("button", { name: "Sign in", exact: true });
+  await expect(sidebarSignIn).toBeVisible();
   await dialog.getByRole("textbox", { name: "Confirmation code" }).fill("123456");
   await dialog.getByRole("button", { name: "Confirm email" }).click();
-  await expect(page.getByRole("button", { name: "Account settings" })).toBeVisible();
+  await expect(sidebarSignIn).toHaveCount(0);
   expect(verified).toBe(1);
 });
 
@@ -274,7 +278,7 @@ test("a confirmed email account can sign in and reach the reader", async ({ page
   await dialog.getByRole("textbox", { name: "Email address" }).fill("reader@example.com");
   await dialog.getByLabel("Password", { exact: true }).fill("reader-password");
   await dialog.getByRole("button", { name: "Sign in with email" }).click();
-  await expect(page.getByRole("button", { name: "Account settings" })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
   expect(passwordRequests).toBe(1);
 });
 
@@ -437,6 +441,9 @@ test("Gold plans show the configured Stripe amounts before checkout", async ({ p
 });
 
 test("a guest sees only ten free voice choices and can find custom voices", async ({ page }) => {
+  await page.getByRole("button", { name: "Account settings" }).click();
+  await expect(page.getByText("Today: 0 min of 15 min of audio used")).toBeVisible();
+  await page.getByRole("button", { name: "Account settings" }).click();
   await upload(page, "Clone entry");
   await page.getByRole("button", { name: /^html Clone entry/ }).click();
   await openControls(page);
@@ -452,10 +459,71 @@ test("a guest sees only ten free voice choices and can find custom voices", asyn
   await settings.getByRole("region", { name: "Free voices" }).locator("article").filter({ hasText: "Wren (free)" })
     .getByRole("button", { name: "Choose Wren (free)" }).click();
   await page.getByRole("dialog", { name: "Audio settings" }).getByRole("button", { name: "Done" }).click();
+  await page.route("**/api/reader-usage**", route => route.fulfill({ json: {
+    plan: "free", daily_used_seconds: 60, daily_budget_seconds: 900, daily_remaining_seconds: 840,
+  } }));
+  await page.route("**/api/tts", route => route.fulfill({ contentType: "audio/wav", headers: { "X-Audio-Duration": "60" }, body: playableWav() }));
+  const speech = page.waitForRequest("**/api/tts");
   await page.getByRole("button", { name: "Listen", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Sign in to generate audio" })).toBeVisible();
-  await page.getByRole("dialog", { name: "Sign in to generate audio" }).getByRole("button", { name: "Close" }).click();
-  await expect(page.locator("article")).toBeVisible();
+  const request = await speech;
+  expect(request.headers()["x-freereader-user-token"]).toBeUndefined();
+  expect(JSON.parse(request.headers()["x-freereader-context"]).source).toBe("audiobook");
+  expect(request.postDataJSON()).toMatchObject({ engine: "paradee_lite", voice: "lite_wren" });
+  await expect.poll(() => page.evaluate(() => document.querySelector("audio")?.paused)).toBe(false);
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Sign in to generate audio" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Account settings" }).click();
+  await expect(page.getByText("Today: 1 min of 15 min of audio used")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
+});
+
+test("the guest limit offers Gold or Google sign-in for a free hour without queuing checkout", async ({ page }) => {
+  await upload(page, "Guest limit");
+  await page.getByRole("button", { name: /^html Guest limit/ }).click();
+  await openControls(page);
+  await page.route("**/api/tts", route => route.fulfill({ status: 403, json: { error: "daily_audio_limit_reached" } }));
+  await page.getByRole("button", { name: "Listen", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Upgrade to FreeReader Gold" });
+  await expect(dialog).toContainText("15-minute guest limit");
+  await expect(dialog).toContainText("1 hour a day");
+  await dialog.getByRole("button", { name: "Monthly" }).click();
+  await expect(dialog.getByRole("button", { name: "Get FreeReader Gold" })).toBeEnabled();
+  const free = dialog.getByRole("button", { name: "Sign in with Google" });
+  await expect(free).toBeEnabled();
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL) return;
+  const origin = new URL(page.url()).origin;
+  await page.route("**/auth/v1/authorize?**", route => route.fulfill({ contentType: "text/html", body: "OAuth started" }));
+  const authorize = page.waitForRequest("**/auth/v1/authorize?**");
+  await free.click();
+  const params = new URL((await authorize).url()).searchParams;
+  expect(params.get("provider")).toBe("google");
+  expect(params.get("redirect_to")).toBe(`${origin}/reader/audiobooks`);
+  await page.goto("/reader/chrome-connect");
+  expect(await page.evaluate(() => sessionStorage.getItem("freereaderUpgradePlan"))).toBeNull();
+  await page.goto("/reader/audiobooks");
+  await signInFreeReader(page, false);
+  await page.getByRole("button", { name: "Account settings" }).click();
+  await expect(page.getByText("Daily audio limit: 1 hr")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("the guest limit starts Gold checkout only when the paid option is selected", async ({ page }) => {
+  test.skip(!process.env.NEXT_PUBLIC_SUPABASE_URL, "Supabase frontend URL is needed for browser auth simulation");
+  await upload(page, "Guest checkout");
+  await page.getByRole("button", { name: /^html Guest checkout/ }).click();
+  await openControls(page);
+  await page.route("**/api/tts", route => route.fulfill({ status: 403, json: { error: "daily_audio_limit_reached" } }));
+  await page.getByRole("button", { name: "Listen", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Upgrade to FreeReader Gold" });
+  await dialog.getByRole("button", { name: "Monthly" }).click();
+  await page.route("**/auth/v1/authorize?**", route => route.fulfill({ contentType: "text/html", body: "OAuth started" }));
+  const authorize = page.waitForRequest("**/auth/v1/authorize?**");
+  await dialog.getByRole("button", { name: "Get FreeReader Gold" }).click();
+  expect(new URL((await authorize).url()).searchParams.get("provider")).toBe("google");
+  await page.goto("/reader/chrome-connect");
+  expect(await page.evaluate(() => sessionStorage.getItem("freereaderUpgradePlan"))).toBe("gold_monthly");
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem("freereaderAuthPaywall")!)))
+    .toMatchObject({ trigger: "daily_listening_limit_reached", plan: "gold_monthly" });
 });
 
 test("a signed-in free account can delete stored custom voices but must upgrade to create one", async ({ page }) => {
@@ -1381,7 +1449,9 @@ test("free accounts import guest defaults and restore them from account metadata
   await font.getByRole("button", { name: "Done" }).click();
   await page.getByRole("button", { name: "Account settings" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByRole("button", { name: "Account settings" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Account settings" }).click();
+  await expect(page.getByText("Guest", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Account settings" }).click();
   await page.getByRole("button", { name: "Font", exact: true }).click();
   await expect(font.getByRole("switch", { name: "Dyslexia-friendly font" })).toBeChecked();
 });

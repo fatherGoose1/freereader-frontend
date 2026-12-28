@@ -23,8 +23,8 @@ export default function Pricing() {
         <span className="eyebrow">Pricing</span>
         <h1>FreeReader pricing.</h1>
         <p>
-          Listen for one hour free each day, or get FreeReader Gold for unlimited
-          audiobook audio.
+          Listen on the web for 15 minutes a day as a guest, sign in for one free
+          hour a day, or get unlimited listening with FreeReader Gold.
         </p>
       </div>
 
@@ -34,7 +34,7 @@ export default function Pricing() {
           <div className="price-card">
             <div className="price-card-head"><h3>Free</h3></div>
             <p className="price-amount"><strong>$0</strong><span>no subscription</span></p>
-            <p className="price-summary">One hour of audiobook listening each day.</p>
+            <p className="price-summary">One hour a day with a free account. Try 15 minutes a day on the web without signing in.</p>
             <ul className="price-features">
               <li><CheckIcon /> Read EPUBs, PDFs, documents, and articles</li>
               <li><CheckIcon /> Listen on the web, iPhone, and Chrome</li>
@@ -65,13 +65,13 @@ export default function Pricing() {
         <h2 id="pricing-faq-heading">Pricing questions</h2>
 
         <h3>How much free audiobook listening do I get?</h3>
-        <p>FreeReader includes one hour of audiobook audio per day. Gold removes the daily audiobook audio limit for $39 per year or $5 per month.</p>
+        <p>Web guests can generate 15 minutes of audio each day. A free account includes one hour a day. Both limits reset at midnight UTC. You can replay saved audio anytime.</p>
 
         <h3>What does FreeReader Gold include?</h3>
         <p>Gold gives you unlimited audiobook listening, device syncing for parsed books and reading progress, and custom voices for signed-in accounts.</p>
 
         <h3>Do I need an account?</h3>
-        <p>You can open the web audiobook reader without an account, but generating new audio requires a free Google sign-in. Gold features require a signed-in Gold account.</p>
+        <p>You can start listening on the web without an account. Sign in with Google, Apple, or email for more free listening time or to subscribe to Gold.</p>
 
         <h3>Can I cancel my subscription?</h3>
         <p>Gold is billed yearly or monthly and can be cancelled at any time. When it ends, you keep everything you have already generated and return to the Free tier.</p>

@@ -22,13 +22,13 @@ ${pages}
 ## Questions and answers
 
 ### Is FreeReader free?
-Yes, the audiobook reader includes up to one hour of free listening per day. FreeReader Gold offers unlimited audiobook audio for $39/year or $5/month. Video narration has separate monthly allowances and plans; see ${siteUrl}/pricing.
+Yes. On the web, guests get 15 minutes a day without signing in. A free account includes one hour of listening per day. FreeReader Gold offers unlimited audiobook audio for $39/year or $5/month. Video narration has separate monthly allowances and plans; see ${siteUrl}/pricing.
 
 ### Where can I use FreeReader?
 Use the [web audiobook reader](${siteUrl}/reader/audiobooks), the iPhone app, or the Chrome extension. The extension can read Reddit threads aloud using a distinct voice for each user.
 
 ### What can the web audiobook reader open?
-EPUB, PDF, DOCX, HTML, Markdown, web articles, and Project Gutenberg books. The web reader stores free libraries locally; Gold subscribers can sync parsed documents, folders, and reading progress across devices. Original files and generated audio remain local. Generating new audio in the web reader requires a free account.
+EPUB, PDF, DOCX, HTML, Markdown, web articles, and Project Gutenberg books. The web reader stores free libraries locally; Gold subscribers can sync parsed documents, folders, and reading progress across devices. Original files and generated audio remain local.
 
 ### What does FreeReader offer schools?
 [FreeReader for Schools](${siteUrl}/school) offers reading and listening tools for students who find reading difficult, including students with dyslexia or ADHD. FreeReader EDU supports school-managed assignments and read-along highlighting. School plans cost $3 per student per year; schools can contact the team on the schools page.
