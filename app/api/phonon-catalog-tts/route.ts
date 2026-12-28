@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { testHeaders } from "../../../lib/analytics-environment";
 import { isCatalogVoice } from "../../reader/voices";
 
 export const runtime = "nodejs";
@@ -24,7 +25,7 @@ export async function POST(request: Request) {
     response = await fetch(`${backend}/api/v1/freereader/phonon/catalog/speech`, {
       method: "POST", cache: "no-store", signal: controller.signal,
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "X-FreeReader-Client": "web",
-        "X-FreeReader-Context": (request.headers.get("x-freereader-context") ?? "").slice(0, 2048) },
+        ...testHeaders(request), "X-FreeReader-Context": (request.headers.get("x-freereader-context") ?? "").slice(0, 2048) },
       body: JSON.stringify({ voice_id: body.voice_id, texts: body.texts, speed: body.speed }),
     });
   } catch {

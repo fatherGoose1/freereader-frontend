@@ -1,4 +1,5 @@
 import type { TtsStatus } from "./tts";
+import { testHeaders } from "../../lib/analytics-environment";
 import { normalizeForSpeech, normalizeForSupertonic } from "./speechText";
 import { telemetryContext, type TelemetrySource } from "./telemetry";
 import { currentAccessToken, currentSessionAccessToken } from "./authToken";
@@ -74,7 +75,7 @@ export class RemoteSpeechClient {
           const token = await currentSessionAccessToken();
           if (!token) throw new Error("sign_in_required");
           response = await fetch("/api/public-phonon-tts", { method: "POST",
-            headers: { "Content-Type": "application/json", "X-FreeReader-User-Token": token,
+            headers: { "Content-Type": "application/json", "X-FreeReader-User-Token": token, ...testHeaders(),
               "X-FreeReader-Context": JSON.stringify(telemetryContext(options?.source)) }, body: JSON.stringify({ texts, speed: speechSpeed }),
             signal: controller.signal });
           if (!response.ok) {
@@ -133,6 +134,7 @@ export class RemoteSpeechClient {
         headers: {
           "Content-Type": "application/json",
           "X-FreeReader-Context": JSON.stringify(telemetryContext(options?.source)),
+          ...testHeaders(),
           ...(userToken ? { "X-FreeReader-User-Token": userToken } : {}),
         },
         body: JSON.stringify(body),

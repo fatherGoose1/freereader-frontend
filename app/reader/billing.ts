@@ -1,4 +1,5 @@
 import type { EnhancedPlanId } from "./enhanced";
+import { testHeaders } from "../../lib/analytics-environment";
 import { checkoutAttribution, rememberPaywall, trackPaywall, type Paywall } from "./paywall";
 
 // Pro and Premium were retired. Only the Gold intervals can be purchased.
@@ -32,7 +33,7 @@ async function billingUrl(path: CheckoutPath | "portal", token: string, plan?: P
   const body = path === "checkout" ? { plan, paywall } : paywall ? { paywall } : undefined;
   const response = await fetch(`/api/billing/${path}`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+    headers: { Authorization: `Bearer ${token}`, ...testHeaders(), ...(body ? { "Content-Type": "application/json" } : {}) },
     body: JSON.stringify(body),
   });
   if (!response.ok) {

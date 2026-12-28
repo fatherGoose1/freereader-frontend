@@ -16,6 +16,7 @@ test("landing speech requests let the backend select a voice after detecting lan
   });
 
   const fetch = t.mock.method(globalThis, "fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+    assert.equal(new Headers(init?.headers).get("X-FreeReader-Test"), "1");
     assert.deepEqual(JSON.parse(String(init?.body)), {
       text: "Bonjour l'ami",
       speed: 1,
@@ -60,6 +61,7 @@ test("English narration forwards the selected Kokoro voice", async (t) => {
     else process.env.KOKO_BACKEND_URL = originalBackend;
   });
   const fetch = t.mock.method(globalThis, "fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+    assert.equal(new Headers(init?.headers).has("X-FreeReader-Test"), false);
     assert.deepEqual(JSON.parse(String(init?.body)), {
       text: "A creator voice preview.",
       speed: 1.1,
@@ -68,7 +70,7 @@ test("English narration forwards the selected Kokoro voice", async (t) => {
     });
     return new Response(new Uint8Array([1]), { headers: { "Content-Type": "audio/mp4" } });
   });
-  const response = await POST(new Request("http://localhost/api/tts", {
+  const response = await POST(new Request("https://www.freereader.io/api/tts", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-FreeReader-User-Token": "reader-token" },
     body: JSON.stringify({

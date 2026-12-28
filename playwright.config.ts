@@ -8,6 +8,7 @@ export default defineConfig({
   workers: 1,
   use: { baseURL: `http://127.0.0.1:${port}`, serviceWorkers: "block", headless: process.env.TTS_HEADED !== "1" },
   webServer: {
+    env: { FREEREADER_TEST: "1" },
     command: `npm run start -- --port ${port}`,
     url: `http://127.0.0.1:${port}/reader`,
     timeout: 60_000,

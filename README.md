@@ -90,6 +90,15 @@ signed Stripe events (`checkout.session.completed`, plus
 `checkout.session.async_payment_succeeded` for delayed payment methods) record
 conversions. A return to `?checkout=success` never records a purchase.
 
+Only `freereader.io` and `www.freereader.io` send production consumer analytics.
+Local and preview servers acknowledge telemetry without forwarding it, including
+requests sent when a test tab closes. Playwright sets `FREEREADER_TEST=1` on its
+server. For automated checks against the live site, send `X-FreeReader-Test: 1`
+on FreeReader requests. Automated browsers also mark queued events with
+`properties.is_test = 1`. The speech service records the same flag for test audio.
+Koko Analytics excludes flagged events from Web paywalls. These markers do not
+bypass authentication, change quotas, or switch Stripe to test mode.
+
 Configure the browser with:
 
 ```bash

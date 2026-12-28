@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { testHeaders } from "../../../lib/analytics-environment";
 import { guestListening } from "../guestListening";
 import { normalizeCapitalization } from "../../reader/speechText";
 import { isLightVoice } from "../../reader/voices";
@@ -74,6 +75,7 @@ export async function POST(request: Request) {
         ...(upstreamUser ? { "X-FreeReader-User-Token": upstreamUser } : {}),
         ...(guest ? { "X-FreeReader-Guest": guest.key } : {}),
         "X-FreeReader-Client": "web",
+        ...testHeaders(request),
       },
       body: JSON.stringify(upstreamBody),
       signal: controller.signal,

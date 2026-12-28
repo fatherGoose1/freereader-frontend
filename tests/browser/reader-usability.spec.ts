@@ -180,6 +180,7 @@ test("web paywall tracks one view per opening, dismissals, attempts and Stripe r
   await expect.poll(actions, { timeout: 10000 }).toEqual(["paywall_viewed", "paywall_plan_selected", "dismiss",
     "paywall_viewed", "paywall_plan_selected", "purchase", "checkout_failed", "purchase", "checkout_viewed", "checkout_cancelled"]);
   const views = [...events.values()].filter(e => e.event_name === "paywall_viewed");
+  expect(views.map(e => e.properties.is_test)).toEqual([1, 1]);
   expect(views[0].properties.trigger).toBe("first_login");
   expect(views[1].properties.paywall_id).not.toBe(views[0].properties.paywall_id);
   expect(checkouts[1]).toMatchObject({ plan: "gold_monthly", paywall: { trigger: "library_upgrade_button",

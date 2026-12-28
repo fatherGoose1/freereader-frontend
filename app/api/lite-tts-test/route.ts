@@ -26,6 +26,7 @@ export async function POST(request: Request) {
       method: "POST", cache: "no-store", signal: controller.signal,
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json",
         "X-FreeReader-User-Token": user, "X-FreeReader-Client": "web",
+        "X-FreeReader-Test": "1",
         "X-FreeReader-Context": (request.headers.get("x-freereader-context") ?? "").slice(0, 2048) },
       body: JSON.stringify({ text: payload.text.trim(), speed: payload.speed, voice, language: "en" }),
     });

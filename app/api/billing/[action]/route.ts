@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { testRequest } from "../../../../lib/analytics-environment";
 
 export const runtime = "nodejs";
 
@@ -20,7 +21,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
   }
   const backend = (process.env.KOKO_BACKEND_URL ?? "https://api.freereader.io").replace(/\/$/, "");
   const { installation_id, session_id, paywall_id, trigger } = body?.paywall ?? {};
-  const paywall = [installation_id, session_id, paywall_id, trigger].every((v) => typeof v === "string" && v.length <= 64)
+  const paywall = !testRequest(request) && [installation_id, session_id, paywall_id, trigger].every((v) => typeof v === "string" && v.length <= 64)
     ? { installation_id, session_id, paywall_id, trigger } : undefined;
   const payload = action === "checkout" ? { plan: body?.plan, paywall } : paywall ? { paywall } : undefined;
   try {

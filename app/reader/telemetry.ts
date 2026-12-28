@@ -1,3 +1,5 @@
+import { testBrowser } from "../../lib/analytics-environment";
+
 export type TelemetryProperties = Record<string, string | number>;
 export type TelemetrySource = "audiobook" | "youtube_narration";
 
@@ -130,7 +132,8 @@ export function recordTelemetry(eventName: string, properties: TelemetryProperti
     app_build: APP_BUILD,
     device_model: "Web Browser",
     hardware_model: context.hardware,
-    properties,
+    // Classify at capture time, even if a different session flushes the queue.
+    properties: testBrowser() ? { ...properties, is_test: 1 } : properties,
   };
   const events = [...queue(), queued].slice(-MAX_QUEUE);
   saveQueue(events);

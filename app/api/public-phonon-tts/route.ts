@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { testHeaders } from "../../../lib/analytics-environment";
 import { PUBLIC_PARKER_VOICE } from "../../reader/voices";
 
 export const runtime = "nodejs";
@@ -28,7 +29,7 @@ export async function POST(request: Request) {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json",
         "X-FreeReader-User-Token": userToken, "X-FreeReader-Client": "web",
-        "X-FreeReader-Context": (request.headers.get("x-freereader-context") ?? "").slice(0, 2048) },
+        ...testHeaders(request), "X-FreeReader-Context": (request.headers.get("x-freereader-context") ?? "").slice(0, 2048) },
       body: JSON.stringify({ texts: body.texts, speed: body.speed, ...(body.voice_id ? { voice_id: body.voice_id } : {}) }),
       signal: controller.signal,
       cache: "no-store",

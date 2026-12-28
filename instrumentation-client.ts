@@ -1,4 +1,5 @@
 import posthog from "posthog-js";
+import { testBrowser } from "./lib/analytics-environment";
 import { isEduSurface, registerEduAnalyticsPause } from "./lib/edu-analytics-boundary";
 
 // EDU uses its authenticated, schema-isolated telemetry pipeline. Do not attach
@@ -6,8 +7,8 @@ import { isEduSurface, registerEduAnalyticsPause } from "./lib/edu-analytics-bou
 const eduSurface = isEduSurface();
 const mobileScanSurface = () => window.location.pathname === "/scan-mobile";
 
-if (eduSurface || mobileScanSurface()) {
-  // Explicit EDU events are recorded by app/edu/telemetry.ts.
+if (eduSurface || mobileScanSurface() || testBrowser()) {
+  // No consumer autocapture on these surfaces or in development/automation.
 } else if (!process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN) {
   if (process.env.NODE_ENV === "development") {
     console.error(

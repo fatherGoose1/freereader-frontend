@@ -5,6 +5,7 @@ import type { Session } from "@supabase/supabase-js";
 import { currentSessionAccessToken } from "./authToken";
 import { speakPhononCatalog, speakPhononVoice, type PhononCatalog, type PhononCatalogVoice } from "./phonon";
 import { telemetryContext } from "./telemetry";
+import { testHeaders } from "../../lib/analytics-environment";
 import { freeMultilingualChoices, freeVoiceChoices, goldVoiceChoices, type ChoiceGender, type VoiceChoice } from "./voiceFeelings";
 import { catalogVoiceRef, phononVoiceRef, voicePreviewPath, type NarratorVoice } from "./voices";
 import type { SpeechLanguage } from "./speech";
@@ -82,7 +83,7 @@ export default function VoiceSelectionDialog({ language, selected, gold, suspend
       let response: Response;
       if (kind === "catalog" && catalog?.some((item) => catalogVoiceRef(item.id) === id && item.kind === "published")) {
         response = await fetch("/api/public-phonon-tts", { method: "POST",
-          headers: { "Content-Type": "application/json", "X-FreeReader-User-Token": token,
+          headers: { "Content-Type": "application/json", "X-FreeReader-User-Token": token, ...testHeaders(),
             "X-FreeReader-Context": JSON.stringify(telemetryContext("audiobook")) },
           body: JSON.stringify({ texts: [SAMPLE], speed: 1, voice_id: id.slice(8) }) });
       } else if (kind === "catalog") {
