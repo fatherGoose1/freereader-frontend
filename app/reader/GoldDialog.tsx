@@ -68,7 +68,7 @@ export default function GoldDialog({ session, wall, onClose, initialInterval = "
     return () => { active = false; };
   }, []);
 
-  async function subscribe(provider: "google" | "apple" = "google") {
+  async function subscribe() {
     if (!price || busy) return;
     const plan = ENHANCED_PLANS[interval];
     trackPaywall(wall, interval === "yearly" && showTrial ? "start_trial" : "purchase", plan);
@@ -93,7 +93,7 @@ export default function GoldDialog({ session, wall, onClose, initialInterval = "
       try { sessionStorage.setItem("freereaderUpgradePlan", ENHANCED_PLANS[interval]); }
       catch { redirectTo += `?upgrade=${ENHANCED_PLANS[interval]}`; }
       const { error: signInError } = await supabase.auth.signInWithOAuth({
-        provider,
+        provider: "google",
         options: { redirectTo },
       });
       if (signInError) throw signInError;
@@ -154,10 +154,10 @@ export default function GoldDialog({ session, wall, onClose, initialInterval = "
         <button className={`${styles.primaryAction} ${styles.goldCta}`} type="button" disabled={busy || !price} onClick={() => void subscribe()}>
           {busy ? "Opening checkout…" : interval === "yearly" && showTrial ? `Start ${trialLabel}` : `Get ${ENHANCED_TIER_NAME}`}
         </button>
-        {guestLimit ? <>
+        {guestLimit && <>
           <div className={styles.emailAuthDivider}>Or listen free for 1 hour a day</div>
           <OAuthButton provider="google" disabled={busy} onClick={onFreeSignIn}>Sign in with Google</OAuthButton>
-        </> : !session && !(onChristmasTrial && interval === "yearly") && <OAuthButton provider="apple" disabled={busy || !price} onClick={() => void subscribe("apple")}>Continue with Apple</OAuthButton>}
+        </>}
       </div>
     </div>
   );

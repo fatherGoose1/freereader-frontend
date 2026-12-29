@@ -187,7 +187,7 @@ test("web paywall tracks one view per opening, dismissals, attempts and Stripe r
     installation_id: views[1].installation_id, paywall_id: views[1].properties.paywall_id } });
 });
 
-test("Apple sign-in preserves the selected Gold checkout interval", async ({ page }) => {
+test("Gold checkout omits Apple and preserves the selected interval through Google sign-in", async ({ page }) => {
   const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (!supabase) test.skip(true, "Supabase frontend URL is needed for browser auth simulation");
   await page.route("**/auth/v1/authorize?**", (route) => route.fulfill({ contentType: "text/html", body: "OAuth started" }));
@@ -195,10 +195,13 @@ test("Apple sign-in preserves the selected Gold checkout interval", async ({ pag
   await page.reload();
   const dialog = page.getByRole("dialog", { name: "Upgrade to FreeReader Gold" });
   await expect(dialog).toBeVisible();
+  const apple = dialog.getByRole("button", { name: "Continue with Apple" });
+  await expect(apple).toHaveCount(0);
   await dialog.getByRole("button", { name: /Monthly/ }).click();
+  await expect(apple).toHaveCount(0);
   const authorize = page.waitForRequest("**/auth/v1/authorize?**");
-  await dialog.getByRole("button", { name: "Continue with Apple" }).click();
-  expect(new URL((await authorize).url()).searchParams.get("provider")).toBe("apple");
+  await dialog.getByRole("button", { name: "Get FreeReader Gold" }).click();
+  expect(new URL((await authorize).url()).searchParams.get("provider")).toBe("google");
   await page.goto("/reader/chrome-connect");
   expect(await page.evaluate(() => sessionStorage.getItem("freereaderUpgradePlan"))).toBe("gold_monthly");
   const wall = await page.evaluate(() => JSON.parse(sessionStorage.getItem("freereaderAuthPaywall")!));
@@ -208,7 +211,7 @@ test("Apple sign-in preserves the selected Gold checkout interval", async ({ pag
   await page.route("**/api/reader-usage**", route => route.fulfill({ json: { plan: "free" } }));
   await page.evaluate((storageKey) => {
     const user = { id: "77777777-7777-4777-8777-777777777777", aud: "authenticated", role: "authenticated",
-      app_metadata: { provider: "apple" }, user_metadata: {}, created_at: new Date().toISOString() };
+      app_metadata: { provider: "google" }, user_metadata: {}, created_at: new Date().toISOString() };
     localStorage.setItem(storageKey, JSON.stringify({ user, access_token: "test-token", refresh_token: "test-refresh",
       token_type: "bearer", expires_at: Math.floor(Date.now() / 1000) + 3600 }));
   }, `sb-${new URL(supabase!).hostname.split(".")[0]}-auth-token`);
