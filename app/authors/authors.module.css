@@ -1,7 +1,7 @@
 .shell { min-height: 100vh; background: #f6f7fb; color: #202633; }
 .header { max-width: 1120px; margin: auto; padding: 24px; display: flex; align-items: center; justify-content: space-between; gap: 24px; border-bottom: 1px solid #e2e6ee; }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 750; text-decoration: none; }
-.brand svg { width: 36px; height: 36px; }
+.brand img { --brand-size: 36px; }
 .brand small { display: block; font-size: 11px; font-weight: 500; letter-spacing: .08em; }
 .header nav { display: flex; flex-wrap: wrap; gap: 20px; font-size: 14px; }
 .shell a { color: inherit; }

@@ -1,12 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 
+const brandAssets = new Set([
+  "/icon.svg", "/favicon.ico", "/apple-touch-icon.png", "/manifest.webmanifest",
+  "/icon-192.png", "/icon-maskable.png", "/logo.png", "/logo128x128.png",
+]);
+
 export function proxy(request: NextRequest) {
   const host = (request.headers.get("host") ?? "").split(":")[0].toLowerCase();
   const path = request.nextUrl.pathname;
   const mobileScan = path === "/scan-mobile";
   const eduHost = host === (process.env.EDU_HOST ?? "edu.freereader.io").toLowerCase();
   const eduPath = path === "/edu" || path.startsWith("/edu/") || path.startsWith("/api/edu/");
-  const asset = path.startsWith("/api/") || path.startsWith("/_next/") || path === "/icon.svg" || path.startsWith("/voice-previews/");
+  const asset = path.startsWith("/api/") || path.startsWith("/_next/") || brandAssets.has(path) || path.startsWith("/voice-previews/");
   let response = NextResponse.next();
   // The reader uses cross-origin OAuth/cloud-picker popups that exchange
   // postMessage with the opener. COOP same-origin severs those popup window

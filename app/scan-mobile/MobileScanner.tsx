@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import ScanDialog from "../reader/ScanDialog";
+import BrandMark from "../components/BrandMark";
 import { mobileScanDeviceCall, uploadMobileScan, type MobileScanSession } from "../reader/scanClient";
 import styles from "../reader/scan.module.css";
 
@@ -73,7 +74,7 @@ export default function MobileScanner() {
 
   return <main className={`${styles.mobilePage} ph-no-capture ph-mask`}>
     <section className={styles.mobileCard}>
-      <strong>FreeReader</strong>
+      <strong className={styles.mobileBrand}><BrandMark />FreeReader</strong>
       <h1>{done ? "Pages sent to your computer" : closed ? "Scan cancelled" : expired ? "Scan session expired" : "Scan with your phone"}</h1>
       {done ? <p>You can close this tab. Your computer will finish recognizing the text and add the document to your library.</p>
         : closed ? <p>Create a new scan link on your computer whenever you’re ready.</p>

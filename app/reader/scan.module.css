@@ -42,3 +42,4 @@ main[data-theme="dark"] .title input::placeholder { color: #7d90b7; }
 main[data-theme="dark"] .phoneOption { background: rgba(108, 142, 255, .12); border-color: rgba(163, 188, 255, .18); }
 main[data-theme="dark"] .error { color: #ff9aa3; }
 main[data-theme="dark"] .dialog footer { background: transparent; }
+.mobileBrand{display:inline-flex;align-items:center;gap:8px;--brand-size:32px}

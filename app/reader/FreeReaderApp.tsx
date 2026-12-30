@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { MoonIcon, SunIcon, ThemeToggle, useAppearance, type AppTheme } from "../components/Appearance";
+import BrandMark from "../components/BrandMark";
 import ListeningBook from "./ListeningBook";
 import { browseGutenberg, downloadGutenbergBook, gutenbergDetails, gutenbergLanguageName, type GutenbergDetails } from "./gutenberg";
 import { isPausedArchiveUrl } from "./pausedSources";
@@ -3480,7 +3481,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
         <aside className={styles.librarySidebar} aria-label="Library sidebar">
           <div className={styles.sidebarBrandRow}>
             <Link href="/" className={styles.libraryBrand} aria-label="FreeReader home">
-              <span className={styles.appMark} aria-hidden="true"><i /><i /><i /><i /></span>
+              <BrandMark />
               <span>FreeReader</span>
             </Link>
           </div>

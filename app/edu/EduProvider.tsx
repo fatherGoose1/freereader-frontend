@@ -10,6 +10,7 @@ import styles from "./edu.module.css";
 import { recordEduEvent, flushEduEvents } from "./telemetry";
 import { pauseConsumerAnalyticsForEdu } from "../../lib/edu-analytics-boundary";
 import UiIcon from "./UiIcon";
+import BrandMark from "../components/BrandMark";
 
 type EduContext = { session: Session | null; ready: boolean; schools: School[]; school: School | null; userId: string;
   selectSchool: (id: string) => void; refresh: () => Promise<void>; path: (route?: string) => string };
@@ -97,7 +98,7 @@ export default function EduProvider({ children, host }: { children: React.ReactN
     {fullScreenReader && (publicReading || session) ? <div className={styles.readerSurface} data-freereader-product="edu">{publicReading ? children : <div key={session!.user.id}>{children}</div>}</div> : <div className={styles.app} data-freereader-product="edu">
       <header className={styles.header}>
         <div className={styles.headerInner}>
-          <Link href={path()} className={styles.brand} aria-label="FreeReader EDU home"><span className={styles.brandMark} aria-hidden="true"><i /><i /><i /><i /></span><span>FreeReader <small>EDU</small></span></Link>
+          <Link href={path()} className={styles.brand} aria-label="FreeReader EDU home"><BrandMark /><span>FreeReader <small>EDU</small></span></Link>
           {session && <nav aria-label="School navigation"><Link href={path()} className={readingActive ? styles.navActive : ""} aria-current={readingActive ? "page" : undefined}>Assignments</Link><Link href={path("calendar")} className={pathname.endsWith("/calendar") ? styles.navActive : ""} aria-current={pathname.endsWith("/calendar") ? "page" : undefined}>Calendar</Link>{school?.role === "admin" && <Link href={path("admin")} className={pathname.endsWith("/admin") ? styles.navActive : ""} aria-current={pathname.endsWith("/admin") ? "page" : undefined}>School</Link>}</nav>}
           <div className={styles.headerAccount}>
             {schools.length > 1 && <select aria-label="School" value={schoolId} onChange={(event) => { setSchoolId(event.target.value); router.push(path()); }}>{schools.map((school) => <option key={school.id} value={school.id}>{school.name}</option>)}</select>}

@@ -1,6 +1,6 @@
 .page { min-height:100vh; display:grid; place-items:center; background:#f5f7fc; padding:24px; font-family:Inter,system-ui,sans-serif; color:#253359 }
 .card { background:white; border:1px solid #e1e6f6; border-radius:20px; box-shadow:0 14px 48px #26398214; padding:32px; max-width:460px; width:100% }
-.brand { font-weight:800; color:#365bd6 }
+.brand { display:inline-flex; align-items:center; gap:8px; --brand-size:32px; font-weight:800 }
 .card h1 { font:32px Georgia,serif; letter-spacing:-1px }
 .card p { line-height:1.6; color:#526078 }
 .card button { background:#365bd6; border:0; color:white; border-radius:10px; padding:12px 17px; cursor:pointer; margin:8px 0; width:100%; font-weight:700 }

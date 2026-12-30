@@ -13,7 +13,13 @@ export const metadata: Metadata = {
   },
   description:
     "Bring PDFs, EPUBs, textbooks, reports, articles, RSS feeds, and files from Google Drive, OneDrive, SharePoint, and Dropbox into one listening feed. FreeReader reads it all aloud on web, iPhone, and Chrome.",
-  icons: { icon: "/icon.svg?v=3" },
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "16x16 32x32 48x48", type: "image/x-icon" },
+      { url: "/icon.svg?v=4", sizes: "any", type: "image/svg+xml" },
+    ],
+    apple: { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+  },
   manifest: "/manifest.webmanifest",
 };
 

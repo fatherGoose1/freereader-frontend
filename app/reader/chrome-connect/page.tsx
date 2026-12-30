@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { accountLabel, supabaseClient } from "../supabase";
+import BrandMark from "../../components/BrandMark";
 import styles from "./page.module.css";
 
 const backend = (process.env.NEXT_PUBLIC_KOKO_BACKEND_URL ?? "https://api.freereader.io").replace(/\/$/, "");
@@ -73,7 +74,7 @@ export default function ChromeConnect() {
   }
 
   return <main className={styles.page}><section className={styles.card}>
-    <span className={styles.brand}>✦ FreeReader</span><h1>Connect your account</h1>
+    <span className={styles.brand}><BrandMark />FreeReader</span><h1>Connect your account</h1>
     <p>Sign in with your FreeReader account to use it in this extension. Existing Gold access on the web or mobile will be available here too.</p>
     {!pair && !connected && <p role="alert">Open this page from the extension’s Sign in button.</p>}
     {pair && !session && <><button onClick={() => void startOAuth("google")} disabled={busy}>Continue with Google</button>

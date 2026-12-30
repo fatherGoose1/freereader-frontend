@@ -1,5 +1,8 @@
-const CACHE = "freereader-shell-v4";
-const SHELL = ["/reader", "/icon.svg?v=3", "/manifest.webmanifest"];
+const CACHE = "freereader-shell-v5";
+const SHELL = [
+  "/reader", "/manifest.webmanifest", "/icon.svg?v=4", "/favicon.ico",
+  "/apple-touch-icon.png", "/icon-192.png", "/logo.png?v=4", "/icon-maskable.png",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)));

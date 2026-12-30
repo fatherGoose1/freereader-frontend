@@ -1,3 +1,3 @@
 export default function BrandMark() {
-  return <span className="brand-mark" aria-hidden="true"><i /><i /><i /><i /></span>;
+  return <img className="brand-mark" src="/icon.svg?v=4" width={42} height={42} alt="" />;
 }

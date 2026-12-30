@@ -80,12 +80,7 @@ button, textarea, input, select { font: inherit; }
   letter-spacing: -.04em;
   text-decoration: none;
 }
-.brand-mark { display: inline-flex; align-items: center; justify-content: center; gap: 3px; width: 42px; height: 42px; flex: none; color: #fff; background: #365bd6; border-radius: 12px; }
-.brand-mark i { display: block; width: 3px; background: currentColor; border-radius: 99px; }
-.brand-mark i:nth-child(1) { height: 10px; }
-.brand-mark i:nth-child(2) { height: 21px; }
-.brand-mark i:nth-child(3) { height: 15px; }
-.brand-mark i:nth-child(4) { height: 7px; }
+.brand-mark { display: block; flex: none; width: var(--brand-size, 42px); height: auto; border-radius: 22%; }
 .links { display: flex; align-items: center; gap: 30px; }
 .links a {
   color: #536075;
@@ -119,7 +114,7 @@ html[data-appearance="light"] .site-header:has(+ .landing) {
   background: #fafbfff2;
 }
 .site-header:has(+ .landing) .brand { font-family: inherit; font-weight: 740; }
-.site-header:has(+ .landing) .brand-mark { width: 37px; height: 37px; border-radius: 11px; background: var(--listening-blue); box-shadow: var(--listening-shadow); }
+.site-header:has(+ .landing) .brand-mark { --brand-size: 37px; box-shadow: var(--listening-shadow); }
 .site-header:has(+ .landing) .links a { color: var(--nav-secondary); font-size: 14px; font-weight: 540; }
 .site-header:has(+ .landing) .links a:hover { color: var(--ink); }
 .site-header:has(+ .landing) :is(.home-appearance,.school-cta) {
@@ -145,7 +140,7 @@ html[data-appearance="light"] .site-header:has(+ .landing) {
   .site-header:has(+ .landing) .header-actions { width: auto; margin-left: auto; }
   .site-header:has(+ .landing) .school-cta { padding: 7px 10px; font-size: 12px; text-transform: capitalize; }
   .site-header:has(+ .landing) .school-cta span { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
-  .site-header:has(+ .landing) .brand-mark { width: 32px; height: 32px; }
+  .site-header:has(+ .landing) .brand-mark { --brand-size: 32px; }
 }
 @media (max-width: 359px) {
   .site-header:has(+ .landing) nav { width: calc(100% - 20px); }
@@ -590,7 +585,7 @@ footer .brand { color: var(--ink); }
   .header-actions { justify-content: center; width: 100%; flex-wrap: wrap; margin-left: 0; gap: 8px; }
   .links { justify-content: space-between; gap: 8px; }
   .brand { gap: 8px; font-size: 17px; }
-  .brand-mark { width: 36px; height: 36px; border-radius: 10px; }
+  .brand-mark { width: var(--brand-size, 36px); }
 }
 
 @media (max-width: 460px) {
