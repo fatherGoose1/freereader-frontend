@@ -3,6 +3,8 @@
   --body: #b8c4df;
   --veil: #b2c3ff24;
   --glass: #ffffff09;
+  --app-gold: #ffcf63;
+  --app-gold-ink: var(--app-gold);
   --sky: #090e20;
   --glow: #3653d841;
   --east: #8a4efd30;
@@ -25,6 +27,8 @@
   --body: #4d5c7a;
   --veil: #28419626;
   --glass: #ffffffbd;
+  --app-gold: #d58a29;
+  --app-gold-ink: #915709;
   --sky: #fafbff;
   --glow: #c6d6ff59;
   --east: #d5b4ff69;
@@ -96,6 +100,10 @@
   border-color: var(--veil);
   padding-left: 15px;
 }
+.actions :global(.app-store-button--apple) {
+  color: var(--app-gold-ink);
+  border-color: var(--app-gold);
+}
 .actions :global(.app-store-button svg) { width: 23px; height: 23px; }
 .actions :global(.app-store-button strong) { font: inherit; }
 .primary {
@@ -117,7 +125,8 @@
 .secondary { padding-inline: 12px; font-weight: 550; }
 .secondary svg { width: 21px; height: 21px; }
 .actions a:focus-visible { outline: 3px solid #809eff; outline-offset: 4px; }
-.actions :global(.app-store-button):hover, .secondary:hover { background: #8197fa22; }
+.actions :global(.app-store-button--apple):hover { background: color-mix(in srgb, var(--app-gold) 12%, var(--glass)); }
+.secondary:hover { background: #8197fa22; }
 
 .visual { width: 100%; min-width: 0; margin-top: clamp(12px, 2.4vh, 32px); }
 .stage {
