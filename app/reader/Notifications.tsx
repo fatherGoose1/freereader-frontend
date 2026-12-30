@@ -84,7 +84,7 @@ export function NotificationsDialog({ notifications, token, openArticle, openBoo
               <ReaderIcon name={"article" in notice ? "subscriptions" : "folder"} />
               <span>
                 <small>{notice.label} · {new Date(notice.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</small>
-                <strong>{opening === notice.id ? "Opening…" : notice.title}</strong>
+                <strong>{opening === notice.id ? "Opening…" : notice.title}{"article" in notice && notice.article.kind === "link" && " ↗"}</strong>
               </span>
               {notice.unseen && <i aria-label="Unseen" />}
             </button>

@@ -12,7 +12,7 @@ export default function PrivacyPolicy() {
   return (
     <LegalPage
       title="FreeReader Privacy Policy"
-      updated="December 28, 2026"
+      updated="December 30, 2026"
       intro="FreeReader is the name used across our iOS app, web reader, and Chrome extension. This policy explains the limited information these products handle."
     >
       <h2>1. Who we are</h2>
@@ -69,6 +69,16 @@ export default function PrivacyPolicy() {
       </p>
 
       <h2>3. Account sign-in and library sync</h2>
+      <p>
+        When you browse subscription sources, we send your lookup or search to
+        the relevant publisher or public API, including WordPress.com. We store
+        the feeds you follow, their labels, folders, and your read status with
+        your account. Our servers normally refresh public feeds every 45 minutes
+        and cache up to 500 recent entries per feed, including available text
+        or previews, shared across subscribers. Unfollowing removes the feed
+        from your subscriptions. Posts saved in your library remain there until
+        you delete them.
+      </p>
       <p>
         You may sign in with Google through Supabase for a Gold subscription
         or to use video narration. If you sign in, we receive your Google

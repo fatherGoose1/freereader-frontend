@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { feedAddress, feedFolder, feedFolderName, feedRequest, searchSources, type Source } from "./subscriptions";
+import { feedAddress, feedFolder, feedFolderName, feedRequest, pendingPlatform, platformAddress, searchSources, type Source } from "./subscriptions";
 import { parseSubscriptionText } from "./importers";
 import { GET, POST } from "../api/reader-feeds/[...path]/route";
 
@@ -32,6 +32,41 @@ test("Substack profiles and publication pages resolve to the public RSS feed", (
     "https://substack.com/@writer.example",
     "https://substack.com/@writer%2Fother",
   ]) assert.equal(feedAddress(link), link);
+});
+
+test("Ghost social handles resolve to the publication feed, never to an author or a credentialed URL", () => {
+  assert.equal(platformAddress("Ghost", " @index@jackherrington.com "), "https://jackherrington.com/rss/");
+  assert.equal(platformAddress("Ghost", "@news-room@Blog.EXAMPLE.org"), "https://blog.example.org/rss/");
+  assert.equal(platformAddress("Ghost", "@notes"), "https://notes.ghost.io/rss/");
+  for (const value of ["@index@localhost", "@index@127.0.0.1", "@index@site.example:8080",
+    "@name@site.example/private", "@index@site.example?key=unsafe", "@@site.example",
+    "@index@one..example", "@a@b@site.example", "user@site.example", "https://user@site.example"]) {
+    assert.equal(platformAddress("Ghost", value), null, value);
+  }
+});
+
+test("platform lookups resolve public feeds without changing direct RSS or Atom addresses", () => {
+  assert.equal(platformAddress("WordPress", "notes"), "https://notes.wordpress.com/feed/");
+  assert.equal(platformAddress("WordPress", "news.example/author/ada"), "https://news.example/author/ada/feed/");
+  assert.equal(platformAddress("WordPress", "news.example/category/science/"), "https://news.example/category/science/feed/");
+  assert.equal(platformAddress("Ghost", "notes"), "https://notes.ghost.io/rss/");
+  assert.equal(platformAddress("Ghost", "notes.example/tag/reading/"), "https://notes.example/tag/reading/rss/");
+  assert.equal(platformAddress("Ghost", "notes.example/author/mary"), "https://notes.example/author/mary/rss/");
+  assert.equal(platformAddress("Medium", "@a.writer"), "https://medium.com/feed/@a.writer");
+  assert.equal(platformAddress("Medium", "#Science"), "https://medium.com/feed/tag/science");
+  assert.equal(platformAddress("Medium", "the-publication"), "https://medium.com/feed/the-publication");
+  assert.equal(platformAddress("Medium", "medium.com/news/tagged/books"), "https://medium.com/feed/news/tagged/books");
+  assert.equal(platformAddress("Medium", "medium.com/@ada/my-post"), "https://medium.com/feed/@ada");
+  assert.equal(platformAddress("Substack", "@ada"), "https://ada.substack.com/feed");
+  for (const name of ["RSS", "Atom"] as const) {
+    assert.equal(platformAddress(name, "site.example/posts.xml?lang=de"), "https://site.example/posts.xml?lang=de");
+  }
+  for (const name of ["RSS", "Atom", "Ghost", "Medium", "WordPress", "Substack"] as const) {
+    assert.equal(platformAddress(name, "https://example.org/?token=secret"), null);
+    assert.equal(platformAddress(name, "javascript:alert('hi')"), null);
+  }
+  assert.equal(pendingPlatform("https://medium.com/feed/@ada"), "Medium");
+  assert.equal(pendingPlatform("https://example.org/feed/atom/"), "Atom");
 });
 
 test("feed search only matches the reader's sources by name, folder or URL", () => {

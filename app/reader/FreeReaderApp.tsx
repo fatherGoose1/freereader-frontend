@@ -3652,7 +3652,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
             <button type="button" className={styles.sourceRow} onClick={() => setPanel("url")}><span className={styles.importIcon}><ReaderIcon name="link" /></span><span><strong>Web Link</strong><small>Turn an article into audio</small></span><ReaderIcon name="plus" /></button>
             <button type="button" className={styles.sourceRow} onClick={() => setPanel("paste")}><span className={styles.importIcon}><ReaderIcon name="text" /></span><span><strong>Insert Text</strong><small>Notes, scripts, or a passage</small></span><ReaderIcon name="plus" /></button>
             <button type="button" className={styles.sourceRow} onClick={openGutenbergBrowser}><span className={styles.importIcon}><ReaderIcon name="book" /></span><span><strong>Free Books</strong><small>Indie and public domain books</small></span><ReaderIcon name="arrow" /></button>
-            <button type="button" ref={subscriptionsTrigger} className={styles.sourceRow} aria-haspopup="dialog" onClick={() => setPanel("subscriptions")}><span className={styles.importIcon}><ReaderIcon name="subscriptions" /></span><span><strong>Subscriptions</strong><small>Add and manage RSS feeds</small></span><ReaderIcon name="plus" /></button>
+            <button type="button" ref={subscriptionsTrigger} className={styles.sourceRow} aria-haspopup="dialog" onClick={() => setPanel("subscriptions")}><span className={styles.importIcon}><ReaderIcon name="subscriptions" /></span><span><strong>Subscriptions</strong><small>Follow writers, publications and feeds</small></span><ReaderIcon name="plus" /></button>
             <button type="button" className={styles.sourceRow} onClick={openLmsDialog}><span className={styles.importIcon}><DriveLogo /></span><span><strong>Google Drive</strong><small>Choose files or folders</small></span><ReaderIcon name="arrow" /></button>
             <button type="button" className={styles.sourceRow} onClick={() => openCloudDialog("dropbox")}><span className={styles.importIcon}><DropboxLogo /></span><span><strong>Dropbox</strong><small>Choose files from Dropbox</small></span><ReaderIcon name="arrow" /></button>
             <button type="button" className={styles.sourceRow} onClick={() => openCloudDialog("onedrive")}><span className={styles.importIcon}><OneDriveLogo /></span><span><strong>OneDrive</strong><small>Choose files from OneDrive</small></span><ReaderIcon name="arrow" /></button>
@@ -3697,7 +3697,7 @@ export default function FreeReaderApp({ initialBook, managed }: { initialBook?: 
                 <span><strong>Free Books</strong><small>Indie and public domain books</small></span>
                 <i>&gt;</i>
               </button>
-              <button aria-haspopup="dialog" onClick={() => setPanel("subscriptions")}><span className={styles.addChoiceIcon}><ReaderIcon name="subscriptions" /></span><span><strong>Subscriptions</strong><small>Add and manage RSS feeds</small></span><i>&gt;</i></button>
+              <button aria-haspopup="dialog" onClick={() => setPanel("subscriptions")}><span className={styles.addChoiceIcon}><ReaderIcon name="subscriptions" /></span><span><strong>Subscriptions</strong><small>Follow writers, publications and feeds</small></span><i>&gt;</i></button>
               <button onClick={openLmsDialog}>
                 <span className={styles.addChoiceIcon}><DriveLogo /></span>
                 <span><strong>Google Drive</strong><small>Choose files or folders</small></span>

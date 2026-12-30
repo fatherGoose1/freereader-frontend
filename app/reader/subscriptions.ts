@@ -8,7 +8,7 @@ export type Source = {
 };
 export type Article = {
   id: string; source: string; date: string; title: string; author: string | null; url: string | null;
-  excerpt: string; kind: "summary" | "abstract" | "article"; unread: boolean;
+  excerpt: string; kind: "summary" | "abstract" | "article" | "link"; unread: boolean;
 };
 export type Inbox = { sources: Source[]; items: Article[]; more: boolean };
 export type Filters = { source: string; folder: string; unread: boolean; page: number };
@@ -57,6 +57,66 @@ export function feedAddress(input: string) {
   }
 }
 
+export const feedPlatforms = ["WordPress", "Ghost", "Medium", "Substack", "RSS", "Atom"] as const;
+export type FeedPlatform = typeof feedPlatforms[number];
+export type SourceChoice = FeedPlatform | "arXiv" | "PubMed";
+export type FollowRequest = { url: string } | { research: { provider: "arxiv" | "pubmed"; mode: string; term: string } };
+
+export function platformAddress(platform: FeedPlatform, input: string) {
+  const value = input.trim();
+  if (platform === "RSS" || platform === "Atom") return feedAddress(value);
+  // Ghost's @index (or a custom profile name) represents the whole publication.
+  // Parse only complete social handles, never credentials or email addresses.
+  if (platform === "Ghost" && value.startsWith("@") && value.includes("@", 1)) {
+    const domain = value.match(/^@[\w.-]{1,100}@([a-z0-9.-]{1,253})$/i)?.[1].toLowerCase();
+    if (!domain || !/\.[a-z][a-z0-9-]+$/.test(domain) ||
+        !domain.split(".").every((part) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part))) return null;
+    return `https://${domain}/rss/`;
+  }
+  if (platform === "Medium") {
+    if (/^@[\w.-]+$/.test(value)) return `https://medium.com/feed/${value}`;
+    if (/^#[\w-]+(?:\s+[\w-]+)*$/.test(value)) return `https://medium.com/feed/tag/${value.slice(1).toLowerCase().replace(/\s+/g, "-")}`;
+    if (/^[\w-]+$/.test(value)) return `https://medium.com/feed/${value.toLowerCase()}`;
+  }
+  if (/^@?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(value)) {
+    const slug = value.replace(/^@/, "").toLowerCase();
+    if (platform === "Substack") return `https://${slug}.substack.com/feed`;
+    if (platform === "WordPress") return `https://${slug}.wordpress.com/feed/`;
+    if (platform === "Ghost") return `https://${slug}.ghost.io/rss/`;
+  }
+  const address = feedAddress(value);
+  if (!address) return null;
+  const { hostname, origin, pathname } = new URL(address);
+  const path = pathname.replace(/\/+$/, "");
+  if (platform === "Medium" && /^(www\.)?medium\.com$/.test(hostname)) {
+    if (path.startsWith("/feed/")) return address;
+    const page = path.match(/^\/(@[\w.-]+|tag\/[\w-]+|[\w-]+(?:\/tagged\/[\w-]+)?)(?:\/[^/]+)?$/);
+    return page ? `https://medium.com/feed/${page[1]}` : null;
+  }
+  if (platform === "Substack" && /^(www\.)?substack\.com$/.test(hostname)) return null;
+  if (/\/(feed(?:\/atom)?|rss|atom)$/i.test(path) || /\.xml$/i.test(path)) return address;
+  if (platform === "Ghost") {
+    if (!path || /^\/(tag|author)\/[^/]+$/.test(path)) return `${origin}${path}/rss/`;
+    return `${origin}/rss/`;
+  }
+  if (platform === "WordPress") {
+    if (!path || /^\/(category|author|tag)\/.+$/.test(path)) return `${origin}${path}/feed/`;
+    return address; // Let HTML autodiscovery handle installations in subdirectories.
+  }
+  return `${origin}/feed`;
+}
+
+export function pendingPlatform(address: string): FeedPlatform {
+  const link = feedAddress(address);
+  if (!link) return "RSS";
+  const { hostname, pathname } = new URL(link);
+  if (hostname.endsWith(".substack.com")) return "Substack";
+  if (hostname === "medium.com" || hostname.endsWith(".medium.com")) return "Medium";
+  if (hostname.endsWith(".wordpress.com")) return "WordPress";
+  if (hostname.endsWith(".ghost.io")) return "Ghost";
+  return /\/atom(?:\.xml)?\/?$/.test(pathname) ? "Atom" : "RSS";
+}
+
 const normalize = (s: string) => s.toLowerCase().normalize("NFKD").replace(/\p{M}|['’]/gu, "");
 export function searchSources(sources: Source[], query: string) {
   const words = normalize(query.trim()).split(/\s+/);
@@ -76,7 +136,10 @@ export function license(url: string | null) {
 export function feedMessage(code: string) {
   const messages: Record<string, string> = {
     invalid_xml: "This link didn’t return valid feed XML.",
-    invalid_url: "Paste a public feed URL or a Substack link.",
+    invalid_url: "Enter a public feed URL or a valid source name.",
+    invalid_query: "Check your search and try again.",
+    invalid_subject: "Enter an arXiv subject code, such as cs.AI.",
+    invalid_response: "This source didn’t return a public listing. Try its feed URL.",
     restricted: "This publisher or address doesn’t allow access.",
     not_feed: "No feed found. Try a direct feed link.",
     redirect_limit: "Too many redirects. Try the publisher’s direct RSS or Atom link.",
@@ -107,9 +170,13 @@ export async function feedRequest<T>(token: string, path: string, method = "GET"
 export type OpenArticle = (item: Article, source: Source, text: string, signal: AbortSignal) => Promise<void>;
 
 export async function openFeedArticle(token: string, item: Article, source: Source, signal: AbortSignal, open: OpenArticle) {
-  const { text } = await feedRequest<{ text: string }>(token, `article/${source.id}/${item.id}`, "GET", undefined, signal);
-  signal.throwIfAborted();
-  await open(item, source, text, signal);
+  if (item.kind === "link") {
+    if (item.url) window.open(item.url, "_blank", "noopener,noreferrer");
+  } else {
+    const { text } = await feedRequest<{ text: string }>(token, `article/${source.id}/${item.id}`, "GET", undefined, signal);
+    signal.throwIfAborted();
+    await open(item, source, text, signal);
+  }
   // Opening the reader unmounts the dialog and cancels its signal.
   if (item.unread) await feedRequest(token, "read", "PUT", { id: item.id, source: source.id, read: true });
 }

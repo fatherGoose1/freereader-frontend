@@ -11,7 +11,7 @@ test("existing subscription links reopen the modal without automatically followi
   });
   await page.goto("/reader/audiobooks?view=subscriptions");
   const dialog = page.getByRole("dialog", { name: "Subscriptions" });
-  const input = dialog.getByLabel("RSS, Atom, or Substack URL");
+  const input = dialog.getByLabel("RSS feed URL");
   await expect(input).toHaveValue("https://example.org/rss");
   await expect(page).toHaveURL(/\/reader\/audiobooks$/);
   await dialog.getByRole("button", { name: "Sign in to follow" }).click();
@@ -21,6 +21,7 @@ test("existing subscription links reopen the modal without automatically followi
   await page.mouse.click(3, 3);
   await expect(dialog).toHaveCount(0);
   await page.goto("/reader/audiobooks#subscriptions");
+  await dialog.getByRole("button", { name: "RSS", exact: true }).click();
   await expect(input).toHaveValue("");
   expect(requests).toBe(0);
 });
@@ -42,6 +43,141 @@ async function mockReader(page: Page) {
   await page.route("**/api/reader-lms/**", (route) => route.fulfill({ json: { connections: [], available: {} } }));
   await page.route("**/api/telemetry", (route) => route.fulfill({ status: 202, json: {} }));
 }
+
+test("choose a subscription platform, preview public feeds and follow a source", async ({ page }, testInfo) => {
+  await mockReader(page);
+  const follows: unknown[] = [];
+  const lookups: unknown[] = [];
+  await page.route("**/api/reader-feeds/**", (route) => {
+    const req = route.request();
+    const data = req.postDataJSON();
+    if (req.url().endsWith("/inbox")) return route.fulfill({ json: { sources: [], items: [], more: false } });
+    if (req.url().endsWith("/follow")) {
+      follows.push(data);
+      return route.fulfill({ json: { added: true } });
+    }
+    lookups.push(data);
+    if (data.mode === "ghost") return route.fulfill({ json: { publications: ["https://notes.example/rss/"] } });
+    return route.fulfill({ json: { feed: data.url, title: "New essays", posts: [
+      { id: "p1", title: "Notes from the field", url: "https://example.org/notes", author: "Ada", kind: "link" },
+    ] } });
+  });
+  await page.goto("/reader/audiobooks");
+  await expect(page.getByRole("button", { name: "Account settings" })).toBeVisible();
+  await page.getByRole("button", { name: /^Subscriptions/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Subscriptions" });
+  for (const name of ["WordPress", "Ghost", "Medium", "Substack", "RSS", "Atom", "arXiv", "PubMed"]) {
+    await expect(dialog.getByRole("button", { name, exact: true })).toBeVisible();
+  }
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("sources.png") });
+  await dialog.getByRole("button", { name: "Medium", exact: true }).click();
+  await dialog.getByRole("button", { name: "Science" }).click();
+  await expect(dialog.getByText("Notes from the field")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Import" })).toHaveCount(0);
+  expect(lookups).toContainEqual({ mode: "feed", url: "https://medium.com/feed/tag/science" });
+  await dialog.getByRole("button", { name: "All sources" }).click();
+  await dialog.getByRole("button", { name: "Ghost", exact: true }).click();
+  await dialog.getByRole("button", { name: "notes.example" }).click();
+  await expect(dialog.getByText("Notes from the field")).toBeVisible();
+  expect(follows).toHaveLength(0);
+  await dialog.getByRole("button", { name: "Follow", exact: true }).click();
+  await expect(dialog.getByText("Feed added.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Ghost", exact: true }).click();
+  const ghost = dialog.getByLabel("Ghost handle or publication URL");
+  await expect(ghost).toHaveAccessibleDescription(/On the social web/);
+  await ghost.fill("@index@jackherrington.com");
+  await expect(dialog.getByRole("status")).toContainText("https://jackherrington.com/rss/");
+  await dialog.getByRole("button", { name: "Preview", exact: true }).click();
+  await expect(dialog.getByText("Notes from the field")).toBeVisible();
+  expect(lookups).toContainEqual({ mode: "feed", url: "https://jackherrington.com/rss/" });
+  await dialog.getByRole("button", { name: "Follow", exact: true }).click();
+  await expect(dialog.getByText("Feed added.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Atom", exact: true }).click();
+  await dialog.getByLabel("Atom feed URL").fill("example.org/articles.atom?lang=es");
+  await dialog.getByRole("button", { name: "Follow", exact: true }).click();
+  await expect(dialog.getByText("Feed added.")).toBeVisible();
+  await dialog.getByRole("button", { name: "PubMed", exact: true }).click();
+  await dialog.getByLabel("Follow new papers by").fill("neuroscience");
+  await dialog.getByRole("button", { name: "Follow", exact: true }).click();
+  await expect(dialog.getByText("Feed added.")).toBeVisible();
+  expect(follows).toEqual([{ url: "https://notes.example/rss/" }, { url: "https://jackherrington.com/rss/" },
+    { url: "https://example.org/articles.atom?lang=es" },
+    { research: { provider: "pubmed", mode: "keyword", term: "neuroscience" } }]);
+});
+
+test("link-only subscriptions open at the publisher and stay out of the reader", async ({ page }, testInfo) => {
+  await mockReader(page);
+  let read = false, articleRequests = 0;
+  const url = "https://medium.com/@writer/an-essay";
+  await page.context().route(url, (route) => route.fulfill({ body: "Original" }));
+  await page.route("**/api/reader-feeds/**", (route) => {
+    const req = route.request();
+    if (req.url().endsWith("/inbox")) return route.fulfill({ json: {
+      sources: [{ id: "writer", url: "https://medium.com/feed/@writer", folder: "", title: "Writer", unread: +!read }],
+      items: [{ id: "essay", source: "writer", date: "2026-12-20", title: "An essay", kind: "link", unread: !read, url }],
+    } });
+    if (req.url().endsWith("/read")) read = req.postDataJSON().read;
+    else articleRequests++;
+    return route.fulfill({ json: {} });
+  });
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto("/reader/audiobooks");
+  await expect(page.getByRole("button", { name: "Account settings" })).toBeVisible();
+  await page.getByRole("button", { name: "Light", exact: true }).click();
+  await page.getByRole("button", { name: /^Subscriptions/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Subscriptions" });
+  await expect(dialog.getByText("An essay")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("sources-light.png") });
+  await expect(dialog.getByRole("button", { name: "Open in reader" })).toHaveCount(0);
+  const popup = page.waitForEvent("popup");
+  await dialog.getByRole("button", { name: /Open on site/ }).click();
+  const original = await popup;
+  await expect(original).toHaveURL(url);
+  await original.close();
+  await expect(dialog.getByRole("button", { name: "Mark unread" })).toBeVisible();
+  expect(articleRequests).toBe(0);
+});
+
+test("WordPress trending topics, author feeds and imports work without an automatic follow", async ({ page }, testInfo) => {
+  await mockReader(page);
+  const post = { title: "My essay", url: "https://notes.example/posts/7", author: "Ada", site: "https://notes.example",
+    publication: "Science news", siteId: "5", postId: "7", authorFeed: "https://notes.example/author/ada/feed/", excerpt: "An essay" };
+  const requests: unknown[] = [];
+  await page.route("**/api/reader-feeds/**", (route) => {
+    const req = route.request();
+    const data = req.postDataJSON();
+    if (req.url().endsWith("/inbox")) return route.fulfill({ json: { sources: [], items: [], more: false } });
+    requests.push(data);
+    if (data.mode === "trending") return route.fulfill({ json: { topics: ["astronomy"] } });
+    if (data.mode === "wordpress-import") return route.fulfill({ json: { title: "Science news", feed: "https://notes.example/feed/",
+      post: { ...post, id: "id7", source: "s", kind: "article" }, text: "Here is the complete astronomy essay." } });
+    if (data.mode === "feed") return route.fulfill({ json: { title: "Posts by Ada", feed: data.url, posts: [] } });
+    return route.fulfill({ json: { posts: [post] } });
+  });
+  await page.goto("/reader/audiobooks");
+  await expect(page.getByRole("button", { name: "Account settings" })).toBeVisible();
+  await page.getByRole("button", { name: /^Subscriptions/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Subscriptions" });
+  await dialog.getByRole("button", { name: "WordPress", exact: true }).click();
+  await dialog.getByRole("button", { name: "astronomy" }).click();
+  await expect(dialog.getByText("My essay")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("topic.png") });
+  await dialog.getByRole("button", { name: "More by Ada" }).click();
+  await expect(dialog.getByText("Posts by Ada")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Follow", exact: true })).toBeEnabled();
+  await dialog.getByRole("button", { name: "Clear" }).click();
+  await dialog.getByRole("button", { name: "astronomy" }).click();
+  await dialog.getByRole("button", { name: "Science news" }).click();
+  await dialog.getByLabel("Search this publication").fill("Galaxies");
+  await dialog.getByRole("button", { name: "Find posts" }).click();
+  await dialog.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(page.locator("article")).toContainText("complete astronomy essay");
+  expect(requests).toContainEqual({ mode: "wordpress", topic: "astronomy" });
+  expect(requests).toContainEqual({ mode: "wordpress", site: post.site, search: "Galaxies" });
+  expect(requests).toContainEqual({ mode: "feed", url: post.authorFeed });
+  expect(requests.at(-1)).toEqual({ mode: "wordpress-import", site: post.site, siteId: "5", postId: "7", url: post.url });
+});
 
 test("paste a feed in the library modal, read, search and organize", async ({ page }) => {
   await mockReader(page);
@@ -70,13 +206,12 @@ test("paste a feed in the library modal, read, search and organize", async ({ pa
   await expect(page.getByRole("button", { name: "Account settings" })).toBeVisible();
   const trigger = page.getByRole("button", { name: /^Subscriptions/ });
   const dialog = page.getByRole("dialog", { name: "Subscriptions" });
-  const input = dialog.getByLabel("RSS, Atom, or Substack URL");
+  const input = dialog.getByLabel("Publication or profile");
   await trigger.click();
   await expect(dialog).toBeVisible();
   await expect(page.locator("h1", { hasText: "Your library" })).toBeVisible();
   await expect(page).toHaveURL(/\/reader\/audiobooks$/);
-  await expect(dialog.getByText("Substack", { exact: true })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: /Substack|PubMed|Discover/ })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Substack", exact: true }).click();
   await expect(dialog.getByRole("article")).toHaveCount(0);
   await input.fill("Computer vision");
   await input.press("Enter");
@@ -87,7 +222,7 @@ test("paste a feed in the library modal, read, search and organize", async ({ pa
   await expect(preview).toContainText(feedUrl);
   await expect(input).toHaveValue("https://substack.com/@raphaelsebban");
   expect(following).toBe(false);
-  await input.fill("https://example.org/my-public-feed.xml?lang=en");
+  await input.fill(feedUrl);
   await expect(preview).toHaveCount(0);
   await input.fill("https://substack.com/@raphaelsebban");
   await dialog.getByRole("button", { name: "Follow", exact: true }).click();

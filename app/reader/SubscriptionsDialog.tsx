@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import ReaderIcon from "./ReaderIcon";
+import { SourcePanel, SourcePicker } from "./SubscriptionSources";
 import {
   allItems,
-  feedAddress,
+  pendingPlatform,
   feedMessage,
   feedRequest,
   license,
@@ -12,14 +13,15 @@ import {
   searchSources,
   type Article,
   type Filters,
+  type FollowRequest,
   type Inbox,
   type OpenArticle,
   type Source,
+  type SourceChoice,
 } from "./subscriptions";
 import reader from "./reader.module.css";
 import styles from "./subscriptions.module.css";
 
-const platforms = ["Substack", "Medium", "WordPress", "arXiv"];
 const date = (value: string) => new Date(value).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 const sourceName = (source: Source) =>
   source.research ? (source.research.provider === "arxiv" ? "arXiv" : "PubMed") : new URL(source.url).hostname.replace(/^www\./, "");
@@ -140,9 +142,8 @@ export default function SubscriptionsDialog({
   onOpen: OpenArticle;
 }) {
   const [managing, setManaging] = useState(false);
-  const [url, setUrl] = useState(initialUrl);
-  const address = feedAddress(url);
-  const showPreview = address && address !== url.trim() && address !== `https://${url.trim()}`;
+  const [choice, setChoice] = useState<SourceChoice | null>(() => initialUrl ? pendingPlatform(initialUrl) : null);
+  const [pendingUrl, setPendingUrl] = useState(initialUrl);
   const [query, setQuery] = useState("");
   const [data, setData] = useState<Inbox>();
   const [loadError, setLoadError] = useState("");
@@ -151,7 +152,6 @@ export default function SubscriptionsDialog({
   const [busy, setBusy] = useState("");
   const [revision, setRevision] = useState(0);
   const action = useRef<AbortController | null>(null);
-  const feedInput = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const sources = data?.sources ?? [];
@@ -173,12 +173,9 @@ export default function SubscriptionsDialog({
     };
   }, []);
   useEffect(() => {
-    if (!hidden && window.matchMedia("(pointer: fine)").matches) feedInput.current?.focus();
-  }, [hidden]);
-  useEffect(() => {
     results.current?.scrollTo(0, 0);
     body.current?.scrollTo(0, 0);
-  }, [filters, managing, query]);
+  }, [filters, managing, query, choice]);
   useEffect(() => {
     if (!token) return;
     setLoadError("");
@@ -237,25 +234,18 @@ export default function SubscriptionsDialog({
     }
   }
 
-  function follow() {
-    if (!token && !url.trim()) {
-      signIn("");
-      return;
-    }
-    if (!address) {
-      setError(feedMessage("invalid_url"));
-      setNote("");
-      feedInput.current?.focus();
-      return;
-    }
+  function follow(request: FollowRequest) {
     if (!token) {
+      const address = "url" in request ? request.url : "";
+      setPendingUrl(address);
       signIn(address);
       return;
     }
     void run("follow", async (auth, signal) => {
-      const result = await feedRequest<{ added: boolean }>(auth, "follow", "POST", { url: address }, signal);
+      const result = await feedRequest<{ added: boolean }>(auth, "follow", "POST", request, signal);
       if (signal.aborted) return;
-      setUrl("");
+      setPendingUrl("");
+      setChoice(null);
       setQuery("");
       setManaging(false);
       onFilters(allItems);
@@ -301,50 +291,17 @@ export default function SubscriptionsDialog({
           </button>
         </header>
         <div className={styles.body} ref={body}>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              follow();
-            }}
-          >
-            <label htmlFor="feed-address">RSS, Atom, or Substack URL</label>
-            <div className={styles.add}>
-              <input
-                id="feed-address"
-                ref={feedInput}
-                type="text"
-                inputMode="url"
-                autoCapitalize="none"
-                autoComplete="off"
-                spellCheck={false}
-                maxLength={2048}
-                placeholder="Paste a feed or Substack profile link"
-                aria-describedby="feed-preview"
-                value={url}
-                disabled={!!busy}
-                onChange={(event) => {
-                  setUrl(event.target.value);
-                  setNote("");
-                  setError("");
-                }}
-              />
-              <button className={`${reader.primaryAction} ${styles.primary}`} disabled={!!busy || (!!token && !url.trim())}>
-                {token && <ReaderIcon name="plus" />}
-                {!token ? "Sign in to follow" : busy === "follow" ? "Adding…" : "Follow"}
-              </button>
-            </div>
-            <div id="feed-preview" role="status" className={styles.preview}>
-              {showPreview && <><strong>Substack RSS feed</strong> {address}</>}
-            </div>
-            {!showPreview && (!token || data?.sources.length === 0) && (
-              <div className={styles.examples}>
-                <span>Examples</span>
-                {platforms.map((name) => (
-                  <span key={name}>{name}</span>
-                ))}
-              </div>
-            )}
-          </form>
+          {choice ? <SourcePanel choice={choice} token={token} initialUrl={pendingUrl} sources={sources}
+            follow={follow} onOpen={onOpen} disabled={!!busy} back={() => {
+              setChoice(null);
+              setPendingUrl("");
+              setError("");
+              requestAnimationFrame(() => body.current?.querySelector<HTMLButtonElement>(`button[aria-label="${choice}"]`)?.focus());
+            }} /> : <SourcePicker disabled={!!busy} choose={(platform) => {
+              setChoice(platform);
+              setError("");
+              setNote("");
+            }} />}
           {error && (
             <p className={styles.error} role="alert">
               {error}
@@ -361,7 +318,7 @@ export default function SubscriptionsDialog({
               {busy ? (busy === "open" ? "Opening article…" : "Updating…") : note}
             </p>
           )}
-          {sources.length > 0 && (
+          {!choice && sources.length > 0 && (
             <>
               <nav className={styles.tabs} aria-label="Subscriptions">
                 <button aria-pressed={!managing} onClick={() => switchView(false)}>
@@ -501,7 +458,8 @@ export default function SubscriptionsDialog({
                           {item.excerpt && <p>{item.excerpt}</p>}
                           <div className={styles.line}>
                             <button disabled={!!busy} onClick={() => open(item, source)}>
-                              <ReaderIcon name="book" /> Open in reader
+                              <ReaderIcon name={item.kind === "link" ? "link" : "book"} />
+                              {item.kind === "link" ? "Open on site ↗" : "Open in reader"}
                             </button>
                             <button
                               disabled={!!busy}
@@ -519,7 +477,7 @@ export default function SubscriptionsDialog({
                             >
                               {item.unread ? "Mark read" : "Mark unread"}
                             </button>
-                            {item.url && (
+                            {item.url && item.kind !== "link" && (
                               <a href={item.url} target="_blank" rel="noreferrer">
                                 Original ↗
                               </a>
@@ -550,12 +508,12 @@ export default function SubscriptionsDialog({
             </>
           )}
           <footer className={styles.footer}>
-            {sources.length ? (
+            {!choice && sources.length ? (
               <>
-                Open a post to save it to your library. Only narrate material you have the <a href="/terms">rights to use</a>.
+                Opening a post in the reader saves it to your library. Only narrate material you have the <a href="/terms">rights to use</a>.
               </>
             ) : (
-              <>New posts appear here automatically. We check your feeds every 45 minutes.</>
+              <>We check your feeds every 45 minutes. <a href="/privacy" target="_blank" rel="noreferrer">Privacy</a></>
             )}
             {showPubMedCredit && (
               <>

@@ -62,7 +62,7 @@ export default function FeedFolderPosts({ source, token, saved, search, onOpen }
           <ReaderIcon name="subscriptions" />
           <span>
             <small>{item.author || source.title} · {new Date(item.date).toLocaleDateString()}</small>
-            <strong>{opening === item.id ? "Opening…" : item.title}</strong>
+            <strong>{opening === item.id ? "Opening…" : item.title}{item.kind === "link" && " ↗"}</strong>
           </span>
           {item.unread && <i aria-label="Unread" />}
         </button>

@@ -75,8 +75,11 @@ export function useNotifications(owner: string | undefined, token: string | unde
     const controller = new AbortController();
     const { signal } = controller;
     let loading = false;
+    let queued = false;
     const check = async () => {
-      if (loading || document.hidden || signal.aborted) return;
+      if (document.hidden || signal.aborted) return;
+      // Returning to the tab during an inbox request can signal newer posts.
+      if (loading) { queued = true; return; }
       loading = true;
       try {
         // The latest page includes read entries so reading one never promotes
@@ -107,6 +110,7 @@ export function useNotifications(owner: string | undefined, token: string | unde
         if (!signal.aborted && current.current.key === key) setError(true);
       } finally {
         loading = false;
+        if (queued) { queued = false; void check(); }
       }
     };
     void check();
